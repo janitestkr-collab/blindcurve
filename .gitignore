@@ -1,0 +1,16 @@
+node_modules/
+dist/
+core/dist/
+web/dist/
+.e2e-screenshots/
+.e2e-downloads/
+.e2e-chrome-profile-*/
+design-mockups/
+.npm-cache/
+*.tsbuildinfo
+.tmp/
+tmp/
+.env
+.env.*
+*.key
+*.pem

@@ -1,0 +1,17 @@
+{
+  "name": "blindcurve-core",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "build": "tsc",
+    "test": "npm run build && node --test",
+    "export": "node dist/export.js",
+    "verify": "node dist/export.js --verify"
+  },
+  "devDependencies": {
+    "@types/node": "26.2.0",
+    "typescript": "6.0.2"
+  }
+}
