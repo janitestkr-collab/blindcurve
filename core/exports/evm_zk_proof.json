@@ -1,0 +1,277 @@
+{
+  "version": "BlindCurve/EVM-ZK/1",
+  "synthetic": true,
+  "chainId": 56,
+  "clearingProofSha256": "6d66f3c4d87df633623244621c8ef38547f45e992372060fb19d7a1f612841b9",
+  "compiler": {
+    "version": "0.8.30+commit.73712a01.Emscripten.clang",
+    "evmVersion": "cancun",
+    "optimizer": {
+      "enabled": true,
+      "runs": 200
+    },
+    "diagnostics": 0,
+    "artifacts": {
+      "BlindCurveHook": {
+        "initSha256": "257f1ffc542d1626c35ad3d9575156c106078d1f9258c52bf1bda9495b899bae",
+        "runtimeSha256": "251df01eac74e4d927463cb54f377b359aea0e3435638b562ca036dd63b85d81",
+        "runtimeBytes": 1880
+      },
+      "BlindCurveSettlementVerifier": {
+        "initSha256": "ad67c053ae6019f6598d7be1c67d26ed5b8ef71e6cd2a52084ce8519c5ef01df",
+        "runtimeSha256": "e0a70a833d87f1ec41dda770ed477071676f390ce0abd80025b1a84ce8c117ea",
+        "runtimeBytes": 4783
+      },
+      "BlindCurveBidProof": {
+        "initSha256": "521a455435126132b59daeebfa3ebeec1c84ac0cd3412542819d3d953e279d65",
+        "runtimeSha256": "9645ff5694063cfbd39d767ea9574a51f6e57b099533f3c3c8c0a8fbb02c5b29",
+        "runtimeBytes": 4879
+      }
+    }
+  },
+  "previewSelector": "0xebad61de",
+  "execution": "EthereumJS Cancun runtime gas only, chain ID 56, warm ECADD/ECMUL, no RPC",
+  "viem": {
+    "bidPasses": 102,
+    "previewPasses": 2,
+    "totalPasses": 104
+  },
+  "scheme": "BN254 Pedersen, weighted-bit Schnorr OR, Keccak Fiat-Shamir, public Merkle eligibility",
+  "scope": "Two synthetic v2 bids. The legacy Keccak opening is checked privately, outside the range proof.",
+  "scenarios": {
+    "4STOCK": {
+      "parity": {
+        "bidPasses": 51,
+        "previewPasses": 1,
+        "routeDigest": "0xcbaa07668adb4bd259e598fb675bf1a94693ce5b278941b1b518afefdc2798a2",
+        "gas": {
+          "commitment": 874,
+          "eligibleFirstWallet": 2920,
+          "preview": 3082
+        }
+      },
+      "settlement": {
+        "settlementGas": 451185,
+        "settlementRoot": "0x78ab6aeeae71528de054920f01c5cc556f04b04c8777159d71034f12e06e048c",
+        "verifiedRows": 51,
+        "returnData": "0x000000000000000000000000000000000000000000000001b055b071bfbe80000000000000000000000000000000000000000000003fb9ab9383bd96873c4ab700000000000000000000000000000000000000000000000063448f9a0e5e80000000000000000000000000000000000000000000000000008ac7230489e800000000000000000000000000000000000000000000000000008c6de8e3222d800000000000000000000000000000000000000000000000000063448f9a0e5e800000000000000000000000000000000000000000000012fe2749444f3c5cc3b5490000000000000000000000000000000000000000000000006e34196d416080000000000000000000000000000000000000000000000000000aef89d3330200000000000000000000000000000000000000000000000000000000000000000000",
+        "roundingWeiAtoms": "10119000000000000000"
+      },
+      "zk": {
+        "bidId": "0xf67b3f677e6c461f0e0383337815f4acd974e7bdc24db60dd98bfe37c6b9824a",
+        "lotWei": "1000000000000000",
+        "partCount": 7,
+        "verifyGas": 310239,
+        "verifyCalldata": "0xbd147559abb8e5cfdd47163f977ded618c9da5696085e6ce2ec1bdfe8e2ca6880018db6c0000000000000000000000000000000000000000000000000000000000000001ace72d08a13f1b2f05cdb9f6709e4cf4c25fbc43931cefdf45eada616cdcd3e8000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000001aa535d3d0c000000000000000000000000000000000000000000000000000002c68af0bb14000000000000000000000000000000000000000000000000000000038d7ea4c68000c460e401711f7ca94eff32cd787b8ef78723cadcf924e81c70ed662f12f98ba908d52c39f77f8d8916990caa12a167d05e0981b70d3bd1f62adc810878afa53c1ba135156754a6010b10e4ae5a544fd5bdd1df0a3a7c6d1520682bdef934c5a700000000000000000000000000000000000000000000000000000000000001800000000000000000000000000000000000000000000000000000000000000260000000000000000000000000000000000000000000000000000000000000000658dd32aa2b95546e6ab77c1c1673160a87a6fc03d0e1963fd4666474d0194843e48aadc21e715947138c96e7f0ef18d99a32f34dcfd046b6652a2412e75a5228d6cda0d1c777b889e1867fd8862464cc016df48b731eaf513cff233a9455192f67998ff3f0d61b8b37910cbe372a325cbd9ba46747e03f7a5235c55cb666d175029a8288677dedcfaa8661d4436b99775c41987ab899ab1ae9a44e630245d71f322fd81fa4076eb7beec96506ccae5b6953777025b5a354d0f8877bdf5e1efc400000000000000000000000000000000000000000000000000000000000000070262250b6c5ad337c7324a23a313b8072d8a8255210f2b0f1b4382cac4bc07922925c605191d78ef501cbbdc0633235d3097e729c79aafb5bde49e945e736b040f365a2691bc4717f541f4d2405617e8b362d91afa9eaa935a6d29c25483da4a180ecece2c895fad1ac36bd85b69bf4f4332502c17a5ddf3accc575d3a055e4c0702b31bb033f0129ec23b4e4afe659dde4b083a168a947bf4664f519c022d432339468598cf9273e34904ba3abb05ef684b2f817ebd0a4825075bc3ae9464852d625d7d423c84c5da0b98f54716643bfbd2b10cf6e6fcf0ef55cd7fd007c223098c6dfe4d1d03cc4f4ef3c81a4f772436c7f7738cbd1b337c5f4243a3b10da2151468f5e526afc70303012f8af74850abc2c112af3ac334ba3e888dcbe27184259ba164db4049c7e1b076b413f718e83ad84b435838d4196ead58f1d2c081b50c2dd3228717c0121ab790ddabdedf9551631d3e7c79f8912c2c9f108b07b5b311b5ef3622f875a430dbe35f571867af45627a6f7e15cfc2d324daad4f60b8ad0b519b8d65f59bf8d69ef3d5bebf96d85647c83459996c1b8e446cf3e7b0ae7126ac330c9aa2d5db744d68ada655b5469cd7a192aa46aa4d7f675a70eef71c4f25f4aabc0153f1f8594c60b06b59b88b8fb9c1655350276c3a9ca6150204d57e0545399ff478e90fc81a26d563e90a2fd85596149d33f38bdaad85f39f746f6a042f90edb3954a71cd6d10d47f849ebf33378d72b16e6e96f16700b50e1e5f272846b8370eda441807fefd81784cc73e6ca21f01ad57614f14c5c7512e27f2b111c338bc3bbe48845f6d817c06d11cff7929e0db666c92f1f58ce63257d5a44c0f1cfcf0b27b5a2bc5b878c77e64df140264e9ef0b8960248cd838159f0ae34b2f4258f583ea54d3905e4923858d8335db0854cbf0f78adc8340432d51b8fb1423610aad9f340b06d1c9d0be345a0bdfca03f449dcfdde196abc0241c5251df51f7a6d65e51f8b73a006dfa803d4f8424657b552ee7112150a90299c4824f3d6254369eb1f251ba84882c250c272b6198a9acff1c77b786a80f56b716899a9e10c52af87025e196b9622e21251de80c4793eaf981ceb605ba321b11d3287296c1378927c321d50c79486562ba43c11491385d0049b571484824e0b5e7946158b0af3a93cd21ba02998b044e1fdecbe71d7631a1e2509a339ce5c721c7818de231c349cc72d09d0951ac7ab8ee9b685bff11abf0198b01c8ca58a3f40285c616118280d7f89774a116089d77ad10f9b4cbe634559b7ee28009591b32eb73eded829aaf045e8e1a8e16fe0b3d36585116e20c439284643bc195db0642dc66cac4022733369eb08b9a0d8a23b6e16c200fc21fadcea0a2c6b9cacf018d2e7b45bc10779c2ab403c14e289e86ea18f23289573c19118bedc3b570ed3c87f3013ac661582e055e071abf41dcbe680c454bbeb9e32e93e35d7357e48d2ff5da9a81ef318d4f875d38e02f5259a670db43de3cb17ea3112230dfafba05d1df5323f23b11942b334235ab64a3292c4e5ff0a144a21ecf9080e8379ef40c5ece42e2675640aca8285bef9b853e7f43c10ade0048ccd6070ada263780c5d624ad2902a81d50fd436ff3e20123bd05e11bc6fabbb1f677595701fdc78ef2cb0d0f621dbde8c14aa5b1825af272b33e6073cd8a9bbc257a61a28279e4b9602acee8ff8da7e8310cba52ab5f5177e976e046273c13b4bd2bcfaf7d3e80dd313a5ec9c848e545c1bd5fd6c461b02c5e7ec6835c01de81f77665a8aac086fe176656c154b8ee69a1701057312476d770890be0a4bfba2ad94684222a7509aca445d4c01ffe30ec60bf1b2027ca404a120a75fb8887cbba3394100bc6cd47b5d04327093547f3cb1",
+        "calldataKeccak": "0xfede003c58c72261ac93446e2653fc830c6b79f3fbeca2468fd972194c06f77c",
+        "matrix": {
+          "valid": {
+            "expected": true,
+            "typescript": true,
+            "evm": true
+          },
+          "alteredResponse": {
+            "expected": false,
+            "typescript": false,
+            "evm": false
+          },
+          "nonCanonicalChallenge": {
+            "expected": false,
+            "typescript": false,
+            "evm": false
+          },
+          "shortProof": {
+            "expected": false,
+            "typescript": false,
+            "evm": false
+          },
+          "wrongPath": {
+            "expected": false,
+            "typescript": false,
+            "evm": false
+          },
+          "wrongWallet": {
+            "expected": false,
+            "typescript": false,
+            "evm": false
+          },
+          "wrongEpoch": {
+            "expected": false,
+            "typescript": false,
+            "evm": false
+          },
+          "wrongLegacy": {
+            "expected": false,
+            "typescript": false,
+            "evm": false
+          },
+          "changedLot": {
+            "expected": false,
+            "typescript": false,
+            "evm": false
+          },
+          "lowerLaunchCap": {
+            "expected": false,
+            "typescript": false,
+            "evm": false
+          },
+          "overCapByOneWei": {
+            "expected": false,
+            "typescript": false,
+            "evm": false
+          },
+          "offCurve": {
+            "expected": false,
+            "typescript": false,
+            "evm": "revert"
+          },
+          "privateOpening": {
+            "expected": true,
+            "typescript": true,
+            "evm": true
+          },
+          "wrongBlind": {
+            "expected": false,
+            "typescript": false,
+            "evm": false
+          },
+          "overCapOpening": {
+            "expected": false,
+            "typescript": false,
+            "evm": false
+          },
+          "mismatchedCommitments": {
+            "expected": false,
+            "typescript": false,
+            "evm": false
+          }
+        }
+      }
+    },
+    "MEME": {
+      "parity": {
+        "bidPasses": 51,
+        "previewPasses": 1,
+        "routeDigest": "0x84c74927678e3e8cb69cc247e812f1ce05ed953b5dd50ed92d801ac3eb7dd1a6",
+        "gas": {
+          "commitment": 874,
+          "eligibleFirstWallet": 2910,
+          "preview": 3082
+        }
+      },
+      "settlement": {
+        "settlementGas": 451531,
+        "settlementRoot": "0x5f30e1af4b7fce4b6251d9e51f0ae5f8422764e0da47729b06a04870c352c279",
+        "verifiedRows": 51,
+        "returnData": "0x0000000000000000000000000000000000000000000000028e81152000f90000000000000000000000000000000000000000000002314094d3ead838b2b16978000000000000000000000000000000000000000000000000d26a3eab14790000000000000000000000000000000000000000000000000001158e460913d00000000000000000000000000000000000000000000000000000841dd58f95b80000000000000000000000000000000000000000000000000000d26a3eab1479000000000000000000000000000000000000000000000109eda7cbe5a804354e9688000000000000000000000000000000000000000000000000d97e20f757ec00000000000000000000000000000000000000000000000000000713e24c437300000000000000000000000000000000000000000000000000000000000000000000",
+        "roundingWeiAtoms": "9520000000000000000"
+      },
+      "zk": {
+        "bidId": "0x2788e1cd30471a913fa2e9bfa5a171c7ed040ad37ce55dc8655c1cb71af33ab6",
+        "lotWei": "1000000000000000",
+        "partCount": 9,
+        "verifyGas": 396251,
+        "verifyCalldata": "0xbd1475592fc0126ead811fa76ca8064b434e3a515ba0be8e44f04d7fe566346bacffc6c80000000000000000000000000000000000000000000000000000000000000001a1de6e0b46a6ace4688215fcd285968ca224111ff0fb3395d5b760dd5abd35d2000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000006f05b59d3b2000000000000000000000000000000000000000000000000000006f05b59d3b2000000000000000000000000000000000000000000000000000000038d7ea4c6800026e5093bc3bff754f1aa8a290c65653a901541738de3bee414c052eca63c7dff1226c11970b0876e2bcaba694c0ed7f2acec63c3168c846377f2a6cc82d040a82c6434e7c0f5d8176550acb59fe991555cbb274d49d08748ae0e71a701f3011f000000000000000000000000000000000000000000000000000000000000018000000000000000000000000000000000000000000000000000000000000002600000000000000000000000000000000000000000000000000000000000000006edd86a6b369660b2ea6fb977167c2e0c54f6541659b0ba2137d31c19136e2da93976087b9da5e30ade21571019a8a005c11a711f20e3d81d988029f4c3721327c26a43454f6ae0b78c6dc2d067ed26a7f3d388ca03bcda6faa5df2a0744ff8cf8b2e07a90e30c9d540e0885b9cd688045b523f903edf7f91b938492ae6f9c510c8ee22ecbcda5cb5dfa78d1b31a8de912dc167d82fb157a5d2acaf85d5ad2778666eabe24d6bfd0cd01cbc62e17a3db1ae6389c7bb02b0d66b67acb0d818e4c4000000000000000000000000000000000000000000000000000000000000000903449d710bcb224a2bb449e889358b894c1c77791a70680da26fb3093aff38a407f37c7fdf06aac85edb10c5b6afbc5a812b5c8deb36ed134a2eab5316b4c52b2928818405605de8e48e498b4e708e7c1ed17167a0b7b9c65e158e123654979c1859c8c2e0867aa6ff6ee615aef96e15be52ca265ba4242ae15cf2f3c4faaf5f0bf7b5c2ba1bce6d48fedd73ab47bc2122cd9791ca01cc3f88cb8fe0f4d30d84169cbb87a0c4e12db974fda8c45418b7b9434bc48207c4ec3839a23a85dea26a2a42b4d669dea2e2b8f45c13bc83403107a7f8e5252abf755a8b42999731daff21e67af040bce22f7bfb3229ffdcb79ea4aca382faf4376d9a4837acd2d59fcf08a813352e963a3613713b6950265b39df3b354b1ce688b29e51a51eb67f74e122090bd90070cd4fc22ffadae071154f9cd544bdc4baa2fcfdd86418c16b71a62fc56dbe8f4344e71268bbab647355e1e925687d4758cbaaf978643a6f644d110c19b8c32eb354d1197124ffd5ef42f27c73ba55ef4c0a73a7f22ce47bae0f320008a32a34d627108d1fd7a9ca418eae2a93ac54c949ba55f83041aba613cd7f22b57f252439823f6359d14075248dce6819fe1fea60090ef49d135f35ae82ce26a5b8d50ddf7f6fc9a25f0d6a9cbedb22e4a483773bd6727737f512ff84f43f053d8ef68e204d702ce60c84fc2fd8b877d2cb9860450720691a9de6833100211e8515bfd32b12c75b80617d990a3f0d45bc128ee781246a5fb725e50bc2132212510763ddb03c8cab17e4a2862ca06a418f8c0b2582b426ac6a03807f07e6d325399ee5fad3f3886d18c4736d034d68db8d5b0c2e4e4107ad87f77d445b9e512fdb660b460c8b433b9649dd5deb61fffc100c861a5b16a39c961d7eab1532f705f41a9858a4370605b137ef922ed49c74a1e543196f1d41adc73dac57c8acd204418348fb70477ba9322440885633581560899bcad4821d96e3d9c17be197a008bc7e7af941e2d0fbc91758bd53fb77228ca02a880edb9ca613c61c8b15663011b386974cf03f3fb342a74982995be800897e3c1a3fc2cc30debf93c6edf67e2f700b5ccdb59618a861a6ba560e50bb0080fdad2afc85090a46fd9942f6766d15e33955660b9f4c0f2c09fc20d30eb5d714ef757dcc8076dc3dd5cae65d115801a82dcc92e2696b1168377ecf7917bb5fd14ac61841432abbfd30f50ddbdd230b439d3a81c8a2a5c498777b6e241bd221770af8c235dae2f504bf61b4254018033e54267dc865cb50cc1833df34bee8dfc944cea7af980ad64990475b35e7d52796cdbbaca97ae654c3b5947d1e24a23df8d2feff3dc3bb67ddd92d33a4d4370c542efd374151d02721e8c1e28a34f3c3f142b4476bf73bf75867f62a8346cc1442702fc6ad2a6b61f5d42313646918982deaff3b92d8d176894b005034c1aa08ff23ebe9660a8c8f6a35a243a9a61618f128956f4d8f9e8878ef7dea668b3e067fcc3f5b4c19efec979da38756c6a4179a317680b989df2de0cab1c0758a880773b6f651dd2dc6cdf75e2b024524bb60368e367b3ca4da37cde14e52cd40eb0613ad31c20fb866410dcf0a5fa8b4e9c14888025b5e2bd90470b1e1fd0d51500a4cec7ac060b52ebccccd2de52edeada80861528ab82ad9e58942437b24b7ab08366130fbd31bccfe947ee622ee5ef6e638ce86d0e52e4e8145de3900539a841df290b7f5e8e7f0a09855d4734e0eccc5887726519346502573dfc4e1fbd478248109914ae57bbb645a7e24b2cd44f815cde3d98307575c8139e28b17d398a416bad9b827fad603f54d79875589ae2ba69e35dd64b70da044d35793ecbd7738303027d676a63c5c4391b4e52229479b123d8f7c3159f6943e994743f49b0eaa2fa0bfb1ba3cc8601835570bb524814fcdff85f1c59f14411d2b6906ca9d5a8f0822e1913c24086e87d7e0c4db2530bdd0bd87349791fd5624cd2d35c579e3da1eb0585f32cc17837fae98473db785b29bacdec74b91904cbaff0b7579e545f40b7e393e336a380bb0b1c7b5718d720b8ebd95333757b505fc907d3728580b8e1b1a7674634529a346fbc6ae83ac66215f7096061d66ff157e1f8b3ca89bd0b70b19497dd7f0b9051610f29e0d845448b3b2c10c3309bda5c44707905ce8b8a71a79be1d1405a2169e3b8a0340ffd5ae1a71e7fecf7fe2f53be01667bc98541f29df1476beb7d9aa6dbe0a9cb80589c6841bd705c2efa8b221b47c6d60c6b95c028da22069c178020c4c31665c17fc0eff986d06a09da68a5b43d87adb224dc105ee4cea46be82a092740e4524155b9b180e328c88dfa4a407d93b8b3510d91f2905b2412ccc7bf39b252a9d5ab5eaf8fb0302f0db9f4b7126c427ac9ce100781c0380d9763764e5ec6a2b118e1024ca9aecf7bf2c7f15b35adb2c0062d8f672",
+        "calldataKeccak": "0x022be9ccc032a06b22a1050c213e736bebce723d1ca56a1e133425d210c1ea50",
+        "matrix": {
+          "valid": {
+            "expected": true,
+            "typescript": true,
+            "evm": true
+          },
+          "alteredResponse": {
+            "expected": false,
+            "typescript": false,
+            "evm": false
+          },
+          "nonCanonicalChallenge": {
+            "expected": false,
+            "typescript": false,
+            "evm": false
+          },
+          "shortProof": {
+            "expected": false,
+            "typescript": false,
+            "evm": false
+          },
+          "wrongPath": {
+            "expected": false,
+            "typescript": false,
+            "evm": false
+          },
+          "wrongWallet": {
+            "expected": false,
+            "typescript": false,
+            "evm": false
+          },
+          "wrongEpoch": {
+            "expected": false,
+            "typescript": false,
+            "evm": false
+          },
+          "wrongLegacy": {
+            "expected": false,
+            "typescript": false,
+            "evm": false
+          },
+          "changedLot": {
+            "expected": false,
+            "typescript": false,
+            "evm": false
+          },
+          "lowerLaunchCap": {
+            "expected": false,
+            "typescript": false,
+            "evm": false
+          },
+          "overCapByOneWei": {
+            "expected": false,
+            "typescript": false,
+            "evm": false
+          },
+          "offCurve": {
+            "expected": false,
+            "typescript": false,
+            "evm": "revert"
+          },
+          "privateOpening": {
+            "expected": true,
+            "typescript": true,
+            "evm": true
+          },
+          "wrongBlind": {
+            "expected": false,
+            "typescript": false,
+            "evm": false
+          },
+          "overCapOpening": {
+            "expected": false,
+            "typescript": false,
+            "evm": false
+          },
+          "mismatchedCommitments": {
+            "expected": false,
+            "typescript": false,
+            "evm": false
+          }
+        }
+      }
+    }
+  },
+  "referenceMeasurement": {
+    "inputSha256": "c543c8453f73ebe9142e4034796b535a3e97090869f97d8d6a796c1201d71e97",
+    "node": "v24.18.0",
+    "timings": {
+      "4STOCK": {
+        "proveMs": 393.34,
+        "tsVerifyMs": 124.67,
+        "evmVerifyMs": 890.33
+      },
+      "MEME": {
+        "proveMs": 142.47,
+        "tsVerifyMs": 131.64,
+        "evmVerifyMs": 429.8
+      }
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "inputSha256": "c543c8453f73ebe9142e4034796b535a3e97090869f97d8d6a796c1201d71e97",
+  "node": "v24.18.0",
+  "timings": {
+    "4STOCK": {
+      "proveMs": 393.34,
+      "tsVerifyMs": 124.67,
+      "evmVerifyMs": 890.33
+    },
+    "MEME": {
+      "proveMs": 142.47,
+      "tsVerifyMs": 131.64,
+      "evmVerifyMs": 429.8
+    }
+  }
+}
