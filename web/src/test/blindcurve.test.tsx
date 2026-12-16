@@ -1,6 +1,8 @@
+import { Profiler } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from '../App'
+import { BondingCurveChart } from '../components/BondingCurveChart'
 import clearingProofRaw from '../data/clearingProof.json?raw'
 import {
   computeSealedCommitment,
@@ -8,7 +10,12 @@ import {
   keccakLabel,
   sha256Hex,
 } from '../lib/crypto'
-import { runOrderShuffleCheck, simulateSealedBid } from '../lib/curveMath'
+import {
+  buildCurveSeries,
+  getSampleAuditedWallets,
+  runOrderShuffleCheck,
+  simulateSealedBid,
+} from '../lib/curveMath'
 import {
   buildAuditMarkdown,
   copyTextHonest,
@@ -322,5 +329,259 @@ describe('BlindCurve SSOT, Crypto, Math & Audit Hygiene', () => {
     expect(screen.getByTestId('unverified-pill')).toHaveTextContent('SHA-256 digest mismatch')
     expect(screen.getByTestId('export-md-btn')).toBeDisabled()
     expect(screen.getByTestId('export-json-btn')).toBeDisabled()
+  })
+
+  it('13. [P0-1] gates inspector badges/actions on shaVerified and surfaces non-zero shuffle delta cleanly', async () => {
+    const pendingHash = vi.fn(() => new Promise<string>(() => {}))
+    render(<App hashFn={pendingHash} />)
+
+    // During verifying: hide 51 verified & 51/51 pass, disable Seal & Commit, Test Cap Breach, Shuffle Order
+    expect(screen.getByTestId('inspector-sealed-bids')).not.toHaveTextContent('51 verified')
+    expect(screen.getByTestId('inspector-cap-compliance')).not.toHaveTextContent('51/51 pass')
+    expect(screen.getByTestId('seal-commit-btn')).toBeDisabled()
+    expect(screen.getByTestId('cap-breach-btn')).toBeDisabled()
+    expect(screen.getByTestId('shuffle-order-btn')).toBeDisabled()
+    fireEvent.click(screen.getByTestId('cap-breach-btn'))
+    expect(screen.queryByTestId('sealed-bid-result')).not.toBeInTheDocument()
+    cleanup()
+
+    // During mismatch: also hide success badges and keep controls disabled
+    render(<App expectedShaOverride="ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff" />)
+    await waitFor(() => {
+      expect(screen.getByTestId('clearing-status-chip')).toHaveTextContent('SHA-256 Mismatch')
+    })
+    expect(screen.getByTestId('inspector-sealed-bids')).not.toHaveTextContent('51 verified')
+    expect(screen.getByTestId('inspector-cap-compliance')).not.toHaveTextContent('51/51 pass')
+    expect(screen.getByTestId('cap-breach-btn')).toBeDisabled()
+    expect(screen.getByTestId('shuffle-order-btn')).toBeDisabled()
+    cleanup()
+
+    // Tamper 4STOCK initialPool.x & finalPoolBeforeExit.x down by 1 wei -> 737,035 atom delta must NOT show verified
+    const parsed = parseAndValidateProofText(clearingProofRaw)
+    expect(parsed.ok).toBe(true)
+    if (!parsed.ok) return
+    const stock = parsed.data.scenarios[0]
+    const tamperedScenario = {
+      ...stock,
+      initialPool: { ...stock.initialPool, x: stock.initialPool.x - 1n },
+      blindBatch: {
+        ...stock.blindBatch,
+        finalPoolBeforeExit: {
+          ...stock.blindBatch.finalPoolBeforeExit,
+          x: stock.blindBatch.finalPoolBeforeExit.x - 1n,
+        },
+      },
+    }
+    const tamperedShuffle = runOrderShuffleCheck(tamperedScenario, 0)
+    expect(tamperedShuffle.tokenDelta).toBe(737035n)
+    expect(tamperedShuffle.exactMatch).toBe(false)
+    expect(tamperedShuffle.priceMatched).toBe(false)
+    expect(tamperedShuffle.settlementRootMatched).toBe(false)
+
+    render(
+      <BondingCurveChart
+        scenario={tamperedScenario}
+        userAddedWei={0n}
+        attackReplayKey={0}
+        shuffleResult={tamperedShuffle}
+        onShuffleOrder={() => {}}
+        shaVerified={true}
+        shaStatus="verified"
+      />
+    )
+    const strip = screen.getByTestId('shuffle-result-strip')
+    expect(strip).toHaveTextContent('Permutation mismatch')
+    expect(strip).toHaveTextContent('737035 atom delta')
+    expect(strip).not.toHaveTextContent('Permutation verified')
+    expect(strip).not.toHaveTextContent('exact invariance')
+  })
+
+  it('14. [P0-2] matches core bot tokenAtoms atom-for-atom and shows honest Synthetic Sample Preview & actor roles', async () => {
+    const parsed = parseAndValidateProofText(clearingProofRaw)
+    expect(parsed.ok).toBe(true)
+    if (!parsed.ok) return
+
+    for (const scenario of parsed.data.scenarios) {
+      const sample = getSampleAuditedWallets(scenario)
+      const botRows = sample.filter((r) => r.role === 'Bot Coalition')
+      expect(botRows).toHaveLength(3)
+      const botAtomSum = botRows.reduce((acc, r) => acc + r.tokenAtoms, 0n)
+      // Zero 1-atom truncation drift against core Hamilton apportionment
+      expect(botAtomSum).toBe(scenario.blindBatch.frontExit.tokenAtoms)
+    }
+
+    render(<App />)
+    await waitFor(() => {
+      expect(screen.getByTestId('clearing-status-chip')).toHaveTextContent('Verified Replay')
+    })
+    fireEvent.click(screen.getByTestId('open-audit-btn'))
+
+    const toggleBtn = screen.getByTestId('viewkey-toggle-btn')
+    expect(toggleBtn).toHaveTextContent('Synthetic Sample Preview (No Browser Decrypt)')
+
+    const dialog = screen.getByTestId('audit-proof-dialog')
+    expect(dialog).toHaveTextContent('Sees plaintext bid, salt & cap/price limits at reveal & settlement')
+    expect(dialog).toHaveTextContent('Opens wallet, paid BNB, cap flag, salt hash & exact token atoms')
+
+    fireEvent.click(toggleBtn)
+    expect(screen.getByTestId('viewkey-disclosure')).toHaveTextContent('no browser AES-256-GCM decrypt')
+  })
+
+  it('15. [P1-1] plots exact unwarped constant-product coordinates and updates chart label dynamically for simulated bid', async () => {
+    const parsed = parseAndValidateProofText(clearingProofRaw)
+    expect(parsed.ok).toBe(true)
+    if (!parsed.ok) return
+    const stock = parsed.data.scenarios[0]
+
+    const baseSeries = buildCurveSeries(stock, 0n)
+    const afterBots = baseSeries.publicPoints.find((p) => p.label === 'After 3 Bots')
+    expect(afterBots).toBeDefined()
+    expect(afterBots!.pricePerM).toBeCloseTo(0.25214, 4)
+    expect(baseSeries.publicExitSupplyM).toBeCloseTo(20.522, 3)
+    expect(baseSeries.blindPoints).toHaveLength(2)
+    expect(baseSeries.blindPoints[0].pricePerM).toBe(baseSeries.blindPoints[1].pricePerM)
+    expect(baseSeries.blindPoints[1].supplyM).toBeCloseTo(22.961, 3)
+
+    render(<App />)
+    await waitFor(() => {
+      expect(screen.getByTestId('clearing-status-chip')).toHaveTextContent('Verified Replay')
+    })
+    expect(screen.getByTestId('chart-exit-label')).toHaveTextContent('Bot Exit: 20.522M sold')
+    expect(screen.getByTestId('chart-clearing-label')).toHaveTextContent('Baseline SSOT Clearing: 0.31153 BNB / 1M')
+
+    // Add 0.20 BNB local simulated bid (4STOCK cap = 0.20 BNB -> shifts clearing price to 0.31353)
+    fireEvent.change(screen.getByTestId('sealed-bid-input'), { target: { value: '0.20' } })
+    fireEvent.click(screen.getByTestId('seal-commit-btn'))
+
+    expect(screen.getByTestId('chart-clearing-label')).toHaveTextContent('Local Simulated Bid: 0.31353 BNB / 1M')
+    expect(screen.getByTestId('chart-clearing-label')).toHaveTextContent('Baseline SSOT: 0.31153')
+    expect(screen.getByTestId('inspector-clearing-price')).toHaveTextContent('0.31353 BNB')
+    expect(screen.getByTestId('inspector-clearing-price')).toHaveTextContent('Local Simulated Bid (Baseline SSOT: 0.31153)')
+  })
+
+  it('16. [P1-2] rejects zero-collected / zero-raised payloads without RangeError Division by zero', async () => {
+    const mutated = JSON.parse(clearingProofRaw) as Record<string, unknown>
+    const scenarios = mutated.scenarios as Array<Record<string, Record<string, unknown>>>
+    const stock = scenarios[0]
+    stock.receipt.collectedWei = '0'
+    const bb = stock.blindBatch as Record<string, unknown>
+    const initPool = stock.initialPool as Record<string, unknown>
+    bb.finalPoolBeforeExit = { ...(bb.finalPoolBeforeExit as Record<string, unknown>), x: initPool.x, raised: initPool.raised }
+    bb.returnedWei = bb.escrowWei
+
+    expect(validateClearingProof(mutated).ok).toBe(false)
+
+    // Render App with zero-collected payload — must NOT throw RangeError: Division by zero
+    render(<App rawProofOverride={JSON.stringify(mutated)} />)
+    await waitFor(() => {
+      expect(screen.getByTestId('ssot-error-banner')).toBeInTheDocument()
+    })
+
+    // Guard getSampleAuditedWallets directly too
+    const parsed = parseAndValidateProofText(clearingProofRaw)
+    expect(parsed.ok).toBe(true)
+    if (!parsed.ok) return
+    const zeroScenario = {
+      ...parsed.data.scenarios[0],
+      receipt: { ...parsed.data.scenarios[0].receipt, collectedWei: 0n },
+    }
+    expect(getSampleAuditedWallets(zeroScenario)).toEqual([])
+  })
+
+  it('17. [P1-3] prevents 1-render stale SHA leak on prop swap by binding verification to input identity', async () => {
+    const mutated = JSON.parse(clearingProofRaw) as Record<string, unknown>
+    const scenarios = mutated.scenarios as Array<Record<string, Record<string, unknown>>>
+    scenarios[0].blindBatch.auditedWallets = 49
+    const swappedRaw = JSON.stringify(mutated)
+
+    let swapTriggered = false
+    const observationsOnSwapFirstRender: Array<{
+      footer: string
+      mdDisabled: boolean
+      jsonDisabled: boolean
+      hasVerified49Pill: boolean
+    }> = []
+
+    const onRender = () => {
+      if (!swapTriggered) return
+      const footer = document.querySelector('[data-testid="footer-sha-status"]')?.textContent ?? ''
+      const mdBtn = document.querySelector('[data-testid="export-md-btn"]') as HTMLButtonElement | null
+      const jsonBtn = document.querySelector('[data-testid="export-json-btn"]') as HTMLButtonElement | null
+      const pills = document.querySelector('[data-testid="audit-status-pills"]')?.textContent ?? ''
+      observationsOnSwapFirstRender.push({
+        footer,
+        mdDisabled: mdBtn?.disabled ?? true,
+        jsonDisabled: jsonBtn?.disabled ?? true,
+        hasVerified49Pill: pills.includes('49/51 Commitments Valid'),
+      })
+    }
+
+    const { rerender } = render(
+      <Profiler id="app-swap" onRender={onRender}>
+        <App />
+      </Profiler>
+    )
+
+    await waitFor(() => {
+      expect(screen.getByTestId('clearing-status-chip')).toHaveTextContent('Verified Replay')
+    })
+    fireEvent.click(screen.getByTestId('open-audit-btn'))
+    expect(screen.getByTestId('export-md-btn')).toBeEnabled()
+
+    // Swap rawProofOverride to auditedWallets=49 with a pending hashFn and inspect VERY FIRST render
+    const pendingSwapHash = vi.fn(() => new Promise<string>(() => {}))
+    swapTriggered = true
+    rerender(
+      <Profiler id="app-swap" onRender={onRender}>
+        <App rawProofOverride={swappedRaw} hashFn={pendingSwapHash} />
+      </Profiler>
+    )
+
+    expect(observationsOnSwapFirstRender.length).toBeGreaterThanOrEqual(1)
+    const firstRender = observationsOnSwapFirstRender[0]
+    expect(firstRender.footer).toBe('Verifying SSOT SHA-256')
+    expect(firstRender.mdDisabled).toBe(true)
+    expect(firstRender.jsonDisabled).toBe(true)
+    expect(firstRender.hasVerified49Pill).toBe(false)
+  })
+
+  it('18. [P2] shows SHA-256 Error on hash failure, Prepared download on export, and scoped within-batch MEV + post-batch PnL copy', async () => {
+    const failingHash = vi.fn(() => Promise.reject(new Error('digest unavailable')))
+    render(<App hashFn={failingHash} />)
+
+    await waitFor(() => {
+      expect(screen.getByTestId('clearing-status-chip')).toHaveTextContent('SHA-256 Error')
+    })
+    expect(screen.getByTestId('footer-sha-status')).toHaveTextContent('SHA-256 Error')
+    fireEvent.click(screen.getByTestId('open-audit-btn'))
+    expect(screen.getByTestId('unverified-pill')).toHaveTextContent('SHA-256 Error')
+    expect(screen.getByTestId('unverified-pill')).not.toHaveTextContent('Verifying')
+    cleanup()
+
+    // Verified app: check scoped subtitle copy and Prepared download wording
+    render(<App />)
+    await waitFor(() => {
+      expect(screen.getByTestId('clearing-status-chip')).toHaveTextContent('Verified Replay')
+    })
+    expect(document.body).toHaveTextContent('0.00 BNB within-batch ordering MEV')
+    expect(document.body).toHaveTextContent('0.160 BNB 4STOCK, 0.612 BNB Meme')
+
+    fireEvent.click(screen.getByTestId('open-audit-btn'))
+    const origCreateObjectURL = URL.createObjectURL
+    const origRevokeObjectURL = URL.revokeObjectURL
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    URL.createObjectURL = vi.fn(() => 'blob:mock-url')
+    URL.revokeObjectURL = vi.fn()
+    try {
+      fireEvent.click(screen.getByTestId('export-md-btn'))
+      expect(screen.getByTestId('export-feedback')).toHaveTextContent('Prepared download: blindcurve-audit-4stock.md')
+      expect(screen.getByTestId('export-feedback')).not.toHaveTextContent('Exported ')
+
+      fireEvent.click(screen.getByTestId('export-json-btn'))
+      expect(screen.getByTestId('export-feedback')).toHaveTextContent('Prepared download: clearing_proof.json')
+    } finally {
+      URL.createObjectURL = origCreateObjectURL
+      URL.revokeObjectURL = origRevokeObjectURL
+    }
   })
 })

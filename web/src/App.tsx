@@ -26,6 +26,14 @@ export interface AppProps {
   hashFn?: (rawText: string) => Promise<string>
 }
 
+interface ShaVerificationRecord {
+  rawProofText: string
+  expectedSha: string
+  hashFn: (rawText: string) => Promise<string>
+  status: ShaStatus
+  computedSha256: string | null
+}
+
 export function App({
   rawProofOverride,
   expectedShaOverride,
@@ -39,8 +47,13 @@ export function App({
     [rawProofText]
   )
 
-  const [shaStatus, setShaStatus] = useState<ShaStatus>('verifying')
-  const [computedSha256, setComputedSha256] = useState<string | null>(null)
+  const [shaRecord, setShaRecord] = useState<ShaVerificationRecord>(() => ({
+    rawProofText,
+    expectedSha,
+    hashFn,
+    status: 'verifying',
+    computedSha256: null,
+  }))
   const [activeTab, setActiveTab] = useState<StudioTab>('4STOCK')
   const [lastScenarioMode, setLastScenarioMode] = useState<ScenarioMode>('4STOCK')
   const [selectedModule, setSelectedModule] = useState<ModuleKey>('curve')
@@ -51,30 +64,59 @@ export function App({
   const [shuffleResult, setShuffleResult] = useState<ShuffleCheckResult | null>(null)
   const [bidSimulation, setBidSimulation] = useState<SealedBidSimulation | null>(null)
 
+  // Bind SHA result to exact (rawProofText, expectedSha, hashFn) identity so prop swaps
+  // evaluate to 'verifying' synchronously on the very first render (zero 1-render stale leak).
+  const isCurrentShaRecord =
+    shaRecord.rawProofText === rawProofText &&
+    shaRecord.expectedSha === expectedSha &&
+    shaRecord.hashFn === hashFn
+
+  const effectiveShaStatus: ShaStatus = isCurrentShaRecord ? shaRecord.status : 'verifying'
+  const effectiveComputedSha256: string | null = isCurrentShaRecord
+    ? shaRecord.computedSha256
+    : null
+  const shaVerified = effectiveShaStatus === 'verified' && validation.ok
+
   // Monotonic async sequence guard preventing stale verification overwrites
   const guardRef = useRef(createMonotonicGuard())
 
   useEffect(() => {
     const guard = guardRef.current
     const seq = guard.next()
-    setShaStatus('verifying')
-    setComputedSha256(null)
+    setShaRecord({
+      rawProofText,
+      expectedSha,
+      hashFn,
+      status: 'verifying',
+      computedSha256: null,
+    })
+    setBidSimulation(null)
+    setShuffleResult(null)
 
     Promise.resolve()
       .then(() => hashFn(rawProofText))
       .then((digest) => {
         if (!guard.isCurrent(seq)) return
         const normalized = digest.toLowerCase()
-        setComputedSha256(normalized)
-        if (normalized === expectedSha.toLowerCase() && validation.ok) {
-          setShaStatus('verified')
-        } else {
-          setShaStatus('mismatch')
-        }
+        const status: ShaStatus =
+          normalized === expectedSha.toLowerCase() && validation.ok ? 'verified' : 'mismatch'
+        setShaRecord({
+          rawProofText,
+          expectedSha,
+          hashFn,
+          status,
+          computedSha256: normalized,
+        })
       })
       .catch(() => {
         if (!guard.isCurrent(seq)) return
-        setShaStatus('error')
+        setShaRecord({
+          rawProofText,
+          expectedSha,
+          hashFn,
+          status: 'error',
+          computedSha256: null,
+        })
       })
 
     return () => {
@@ -119,13 +161,22 @@ export function App({
   }, [activeTab, lastScenarioMode])
 
   const handleShuffleOrder = useCallback(() => {
-    if (!activeScenario) return
+    if (!activeScenario || !shaVerified) return
     const nextIdx = (shuffleIndex + 1) % 3
     setShuffleIndex(nextIdx)
     setShuffleResult(runOrderShuffleCheck(activeScenario, nextIdx))
-  }, [activeScenario, shuffleIndex])
+  }, [activeScenario, shaVerified, shuffleIndex])
 
-  const shaVerified = shaStatus === 'verified' && validation.ok
+  const handleCommitBid = useCallback(
+    (sim: SealedBidSimulation | null) => {
+      if (!shaVerified && sim !== null) return
+      setBidSimulation(sim)
+    },
+    [shaVerified]
+  )
+
+  const visibleBidSimulation = shaVerified ? bidSimulation : null
+  const visibleShuffleResult = shaVerified ? shuffleResult : null
 
   return (
     <>
@@ -134,7 +185,7 @@ export function App({
         onSelectTab={handleSelectTab}
         onOpenAudit={() => setAuditOpen(true)}
         onSimulateAttack={handleSimulateAttack}
-        disabled={!validation.ok}
+        disabled={!shaVerified}
       />
 
       <main id="main-workspace" className="studio-shell">
@@ -142,18 +193,20 @@ export function App({
           <div className="hero-title-group">
             <h1 className="hero-title">Confidential Bonding Curve Clearing</h1>
             <p className="hero-subtitle">
-              Sealed batch bids clear at one fair price. Zero mempool sniping, verifiable supply.
+              Sealed batch bids clear at one uniform price with 0.00 BNB within-batch ordering MEV. Regular post-batch trading PnL remains possible (0.160 BNB 4STOCK, 0.612 BNB Meme).
             </p>
           </div>
         </div>
 
-        {(!validation.ok || shaStatus === 'mismatch' || shaStatus === 'error') && (
+        {(!validation.ok || effectiveShaStatus === 'mismatch' || effectiveShaStatus === 'error') && (
           <div className="integrity-banner" role="alert" data-testid="ssot-error-banner">
             <AlertIcon />
             <span>
               {!validation.ok
                 ? `SSOT validation blocked: ${validation.error}`
-                : 'SSOT SHA-256 verification failed. Proof exports and bid sealing are locked.'}
+                : effectiveShaStatus === 'error'
+                  ? 'SHA-256 Error: digest verification failed. Proof exports and bid sealing are locked.'
+                  : 'SSOT SHA-256 verification failed. Proof exports and bid sealing are locked.'}
             </span>
           </div>
         )}
@@ -163,11 +216,12 @@ export function App({
             <div className="hero-column">
               <BondingCurveChart
                 scenario={activeScenario}
-                userAddedWei={bidSimulation?.acceptedWei ?? 0n}
+                userAddedWei={visibleBidSimulation?.acceptedWei ?? 0n}
                 attackReplayKey={attackReplayKey}
-                shuffleResult={shuffleResult}
+                shuffleResult={visibleShuffleResult}
                 onShuffleOrder={handleShuffleOrder}
                 shaVerified={shaVerified}
+                shaStatus={effectiveShaStatus}
               />
 
               <OpenFourPipeline
@@ -183,10 +237,11 @@ export function App({
 
             <LaunchInspector
               scenario={activeScenario}
-              simulation={bidSimulation}
-              onCommitBid={setBidSimulation}
+              simulation={visibleBidSimulation}
+              onCommitBid={handleCommitBid}
               onOpenAudit={() => setAuditOpen(true)}
               shaVerified={shaVerified}
+              shaStatus={effectiveShaStatus}
             />
           </div>
         )}
@@ -197,11 +252,13 @@ export function App({
           Offline synthetic BSC Chain ID 56 replay. No live RPC, mainnet execution, or custody claimed.
         </span>
         <span className="footer-sha" data-testid="footer-sha-status">
-          {shaVerified && computedSha256
-            ? `SSOT SHA-256 verified: ${computedSha256.slice(0, 16)}…`
-            : shaStatus === 'verifying'
+          {shaVerified && effectiveComputedSha256
+            ? `SSOT SHA-256 verified: ${effectiveComputedSha256.slice(0, 16)}…`
+            : effectiveShaStatus === 'verifying'
               ? 'Verifying SSOT SHA-256'
-              : 'SSOT unverified'}
+              : effectiveShaStatus === 'error'
+                ? 'SHA-256 Error'
+                : 'SSOT SHA-256 mismatch'}
         </span>
       </footer>
 
@@ -211,8 +268,8 @@ export function App({
         proof={validation.ok ? validation.data : null}
         scenario={activeScenario}
         rawProofText={rawProofText}
-        shaStatus={shaStatus}
-        computedSha256={computedSha256}
+        shaStatus={effectiveShaStatus}
+        computedSha256={effectiveComputedSha256}
         schemaError={validation.ok ? null : validation.error}
       />
     </>

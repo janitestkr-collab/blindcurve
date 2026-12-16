@@ -462,11 +462,44 @@ input {
   font-weight: 600;
 }
 
+.svg-callout-crimson-sub {
+  fill: var(--color-crimson);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+}
+
 .svg-callout-emerald {
   fill: var(--color-emerald);
   font-family: var(--font-body);
   font-size: 12px;
   font-weight: 600;
+}
+
+.svg-callout-user {
+  fill: var(--color-accent);
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.svg-path-baseline {
+  stroke: var(--color-emerald);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 4;
+  opacity: 0.65;
+}
+
+.svg-marker-crimson {
+  fill: var(--color-surface);
+  stroke: var(--color-crimson);
+  stroke-width: 2.25;
+}
+
+.svg-marker-baseline {
+  fill: var(--color-surface);
+  stroke: var(--color-emerald);
+  stroke-width: 2;
 }
 
 .svg-marker-emerald {
@@ -501,6 +534,13 @@ input {
   font-family: var(--font-mono);
   font-weight: 600;
   color: var(--color-emerald);
+  font-variant-numeric: tabular-nums;
+}
+
+.shuffle-delta-error {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  color: var(--color-crimson);
   font-variant-numeric: tabular-nums;
 }
 
@@ -729,6 +769,10 @@ input {
   color: var(--color-amber);
 }
 
+.metric-value-crimson {
+  color: var(--color-crimson);
+}
+
 .metric-sub {
   display: block;
   font-family: var(--font-body);
@@ -772,12 +816,17 @@ input {
   white-space: nowrap;
 }
 
-.text-link-btn:hover {
+.text-link-btn:hover:not(:disabled) {
   background-color: var(--color-accent-tint);
 }
 
-.text-link-btn:active {
+.text-link-btn:active:not(:disabled) {
   transform: scale(0.985);
+}
+
+.text-link-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .input-box {
@@ -1108,6 +1157,13 @@ dialog::backdrop {
   overflow-x: auto;
 }
 
+.viewkey-disclosure {
+  font-size: 0.8125rem;
+  color: var(--color-ink-secondary);
+  margin-bottom: var(--space-3);
+  line-height: 1.45;
+}
+
 .viewkey-table {
   width: 100%;
   border-collapse: collapse;
@@ -1377,6 +1433,13 @@ dialog::backdrop {
   .dialog-content,
   .dialog-footer {
     padding: var(--space-5);
+  }
+
+  .dialog-section-head .subtle-action-btn {
+    white-space: normal;
+    text-align: left;
+    min-height: 36px;
+    padding: var(--space-2) var(--space-3);
   }
 
   .actor-row {

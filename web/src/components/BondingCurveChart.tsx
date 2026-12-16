@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { buildCurveSeries, type ShuffleCheckResult } from '../lib/curveMath'
+import type { ShaStatus } from '../lib/exportAudit'
 import {
   formatPpmPercent,
   formatPricePerMillionBnb,
@@ -15,6 +16,7 @@ interface BondingCurveChartProps {
   shuffleResult: ShuffleCheckResult | null
   onShuffleOrder: () => void
   shaVerified: boolean
+  shaStatus?: ShaStatus
 }
 
 const CHART_W = 720
@@ -33,7 +35,9 @@ export function BondingCurveChart({
   shuffleResult,
   onShuffleOrder,
   shaVerified,
+  shaStatus,
 }: BondingCurveChartProps) {
+  const effectiveStatus: ShaStatus = shaStatus ?? (shaVerified ? 'verified' : 'verifying')
   const series = useMemo(
     () => buildCurveSeries(scenario, userAddedWei),
     [scenario, userAddedWei]
@@ -74,16 +78,46 @@ export function BondingCurveChart({
 
   const clearingX = toX(series.clearingSupplyM)
   const clearingY = toY(series.clearingPricePerM)
+  const baselineX = toX(series.baselineClearingSupplyM)
+  const baselineY = toY(series.baselineClearingPricePerM)
   const peakX = toX(series.peakPublicSupplyM)
   const peakY = toY(series.peakPublicPricePerM)
+  const exitX = toX(series.publicExitSupplyM)
+  const exitY = toY(series.publicExitPricePerM)
 
   const publicMevBnb = formatWeiToBnb(scenario.publicSequential.frontRunMevWei, 3)
   const premiumPct = formatPpmPercent(scenario.publicSequential.retailPricePremiumPpm, 2)
-  const clearingPriceLabel = formatPricePerMillionBnb(
+  const baselinePriceLabel = formatPricePerMillionBnb(
     scenario.blindBatch.priceWeiPerToken.numerator,
     scenario.blindBatch.priceWeiPerToken.denominator,
     5
   )
+  const activeClearingPriceLabel = formatPricePerMillionBnb(
+    series.clearingPriceNum,
+    series.clearingPriceDen,
+    5
+  )
+  const isSimulatedBid = userAddedWei > 0n
+
+  const statusChipClass = shaVerified
+    ? 'status-chip-verified'
+    : effectiveStatus === 'verifying'
+      ? 'status-chip-warning'
+      : 'status-chip-error'
+  const statusChipLabel = shaVerified
+    ? 'Verified Replay'
+    : effectiveStatus === 'error'
+      ? 'SHA-256 Error'
+      : effectiveStatus === 'mismatch'
+        ? 'SHA-256 Mismatch'
+        : 'Verifying Proof'
+
+  const shuffleExact =
+    shuffleResult !== null &&
+    shuffleResult.exactMatch &&
+    shuffleResult.priceMatched &&
+    shuffleResult.weiDelta === 0n &&
+    shuffleResult.tokenDelta === 0n
 
   return (
     <section className="surface-panel chart-panel" aria-labelledby="chart-heading">
@@ -96,6 +130,7 @@ export function BondingCurveChart({
             type="button"
             className="subtle-action-btn"
             onClick={onShuffleOrder}
+            disabled={!shaVerified}
             data-testid="shuffle-order-btn"
           >
             <ShuffleIcon />
@@ -103,10 +138,10 @@ export function BondingCurveChart({
           </button>
           <span
             role="status"
-            className={`status-chip ${shaVerified ? 'status-chip-verified' : 'status-chip-warning'}`}
+            className={`status-chip ${statusChipClass}`}
             data-testid="clearing-status-chip"
           >
-            {shaVerified ? 'Verified Replay' : 'Verifying Proof'}
+            {statusChipLabel}
           </span>
         </div>
       </div>
@@ -114,11 +149,15 @@ export function BondingCurveChart({
       <div className="chart-legend" aria-label="Chart series legend">
         <span className="legend-item">
           <span className="legend-line-crimson" aria-hidden="true" />
-          <span>Public Mempool ({publicMevBnb} BNB Sniper MEV)</span>
+          <span>Public Pool Spot Price ({publicMevBnb} BNB Ordering MEV)</span>
         </span>
         <span className="legend-item">
           <span className="legend-line-emerald" aria-hidden="true" />
-          <span>BlindCurve Sealed Clearing (0.00 BNB MEV, Uniform Price)</span>
+          <span>
+            {isSimulatedBid
+              ? 'Local Simulated Uniform Clearing vs Baseline SSOT'
+              : 'BlindCurve Uniform Clearing (0.00 BNB Within-Batch MEV)'}
+          </span>
         </span>
       </div>
 
@@ -189,28 +228,57 @@ export function BondingCurveChart({
             Token Supply Sold
           </text>
 
-          {/* Public Mempool Sniper Attack Trajectory */}
+          {/* Public Mempool Sniper Attack Trajectory (exact constant-product spot price) */}
           <path
             key={`pub-${scenario.mode}-${attackReplayKey}`}
             d={publicPath}
             className={`svg-path-public ${attackReplayKey > 0 ? 'svg-path-public-animate' : ''}`}
           />
 
-          {/* BlindCurve Uniform Clearing Trajectory */}
+          {/* Exact Bot Exit Endpoint Marker */}
+          <circle
+            cx={exitX}
+            cy={exitY}
+            r={4.5}
+            className="svg-marker-crimson"
+            data-testid="public-exit-marker"
+          />
+
+          {/* Baseline SSOT reference when a local simulated bid shifts the uniform clearing point */}
+          {isSimulatedBid && (
+            <>
+              <line
+                x1={toX(0)}
+                y1={baselineY}
+                x2={baselineX}
+                y2={baselineY}
+                className="svg-path-baseline"
+              />
+              <circle
+                cx={baselineX}
+                cy={baselineY}
+                r={4.5}
+                className="svg-marker-baseline"
+              />
+            </>
+          )}
+
+          {/* BlindCurve Uniform Clearing Trajectory (exact unwarped flat clearing price to filled supply) */}
           <path d={blindPath} className="svg-path-blind" />
 
           {/* Clearing Marker */}
           <circle
             cx={clearingX}
             cy={clearingY}
-            r={userAddedWei > 0n ? 6.5 : 5.5}
-            className={userAddedWei > 0n ? 'svg-marker-user' : 'svg-marker-emerald'}
+            r={isSimulatedBid ? 6.5 : 5.5}
+            className={isSimulatedBid ? 'svg-marker-user' : 'svg-marker-emerald'}
+            data-testid="clearing-marker"
           />
 
           {/* Callouts positioned cleanly inside bounds */}
           <text
-            x={Math.min(Math.max(peakX, PAD_L + 135), CHART_W - PAD_R - 135)}
-            y={Math.max(peakY - 10, PAD_T + 14)}
+            x={Math.min(Math.max(peakX, PAD_L + 135), CHART_W - PAD_R - 145)}
+            y={Math.max(peakY - 12, PAD_T + 14)}
             textAnchor="middle"
             className="svg-callout-crimson"
           >
@@ -218,12 +286,25 @@ export function BondingCurveChart({
           </text>
 
           <text
-            x={Math.min(Math.max(clearingX, PAD_L + 165), CHART_W - PAD_R - 155)}
-            y={Math.min(clearingY + 24, PAD_T + PLOT_H - 12)}
-            textAnchor="middle"
-            className="svg-callout-emerald"
+            x={Math.max(exitX - 10, PAD_L + 130)}
+            y={exitY - 7}
+            textAnchor="end"
+            className="svg-callout-crimson-sub"
+            data-testid="chart-exit-label"
           >
-            Uniform Clearing: {clearingPriceLabel} BNB / 1M (0% MEV)
+            Bot Exit: {series.publicExitSupplyM.toFixed(3)}M sold
+          </text>
+
+          <text
+            x={Math.min(Math.max(clearingX, PAD_L + 195), CHART_W - PAD_R - 185)}
+            y={Math.min(clearingY + 24, PAD_T + PLOT_H - 10)}
+            textAnchor="middle"
+            className={isSimulatedBid ? 'svg-callout-user' : 'svg-callout-emerald'}
+            data-testid="chart-clearing-label"
+          >
+            {isSimulatedBid
+              ? `Local Simulated Bid: ${activeClearingPriceLabel} BNB / 1M (Baseline SSOT: ${baselinePriceLabel})`
+              : `Baseline SSOT Clearing: ${baselinePriceLabel} BNB / 1M (0.00 BNB MEV)`}
           </text>
         </svg>
       </div>
@@ -231,10 +312,14 @@ export function BondingCurveChart({
       {shuffleResult && (
         <div className="shuffle-strip" data-testid="shuffle-result-strip" role="status">
           <span className="shuffle-label">
-            Permutation verified: {shuffleResult.permutationName}
+            {shuffleExact
+              ? `Permutation verified: ${shuffleResult.permutationName}`
+              : `Permutation mismatch: ${shuffleResult.permutationName}`}
           </span>
-          <span className="shuffle-delta">
-            {shuffleResult.weiDelta.toString()} wei delta, {shuffleResult.tokenDelta.toString()} atom delta (exact invariance)
+          <span className={shuffleExact ? 'shuffle-delta' : 'shuffle-delta-error'}>
+            {shuffleExact
+              ? '0 wei delta, 0 atom delta (exact invariance across 51 wallets & root)'
+              : `${shuffleResult.weiDelta.toString()} wei delta, ${shuffleResult.tokenDelta.toString()} atom delta (allocation / root mismatch)`}
           </span>
         </div>
       )}

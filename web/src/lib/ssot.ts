@@ -205,6 +205,7 @@ function parseScenario(raw: unknown): ValidatedScenario | null {
   const tokensOut = readBigInt(raw.receipt, 'tokensOut')
   if (
     collectedWei === null ||
+    collectedWei <= 0n ||
     !eligibilityRoot ||
     epoch === null ||
     !launchId ||
@@ -285,11 +286,20 @@ function parseScenario(raw: unknown): ValidatedScenario | null {
     return null
   }
 
-  // Exact reserve & accounting conservation invariants
+  // Exact reserve, quote & accounting conservation invariants (reject zero-collected / raised drift)
+  const raisedDelta = finalPoolBeforeExit.raised - initialPool.raised
+  const expectedQuoteTokens = (initialPool.y * collectedWei) / (initialPool.x + collectedWei)
   const escrowBalanced = escrowWei === collectedWei + returnedWei + forfeitedWei
   const poolBalanced =
+    collectedWei > 0n &&
+    raisedDelta === collectedWei &&
+    finalPoolBeforeExit.raised <= initialPool.threshold &&
     finalPoolBeforeExit.x - initialPool.x === collectedWei &&
-    initialPool.y - finalPoolBeforeExit.y === tokensOut
+    initialPool.y - finalPoolBeforeExit.y === tokensOut &&
+    expectedQuoteTokens === tokensOut &&
+    priceNum > 0n &&
+    priceNum === collectedWei * 10n ** 18n &&
+    priceDen === tokensOut
   const residualsZero = weiResidual === 0n && tokenResidual === 0n
   if (!escrowBalanced || !poolBalanced || !residualsZero) {
     return null

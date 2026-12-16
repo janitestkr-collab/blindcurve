@@ -8,7 +8,7 @@ export function VisibilityBar() {
     >
       <div className="visibility-cell">
         <LockIcon className="visibility-icon" />
-        <span>Private: Bid Size &amp; Wallet</span>
+        <span>Sealed Pre-Close: Plaintext Bid &amp; Salt</span>
       </div>
       <div className="visibility-cell">
         <EyeIcon className="visibility-icon" />
@@ -16,7 +16,7 @@ export function VisibilityBar() {
       </div>
       <div className="visibility-cell">
         <KeyIcon className="visibility-icon" />
-        <span>Selective View-Key: Cap Compliance</span>
+        <span>Auditor View-Key: Wallet, BNB, Cap, Salt Hash &amp; Atoms</span>
       </div>
     </section>
   )

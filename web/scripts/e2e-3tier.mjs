@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import {
   existsSync,
   mkdirSync,
@@ -379,6 +379,12 @@ async function main() {
     assert(mdContent.includes(EXPECTED_SHA256) && mdContent.includes('0.356023 BNB'),
       'Downloaded Audit MD missing verified SHA or MEV data')
 
+    const exportFeedback = await cdp.eval(`document.querySelector('[data-testid="export-feedback"]')?.textContent`)
+    assert(exportFeedback.includes('Prepared download:'), `Expected Prepared download wording, got: ${exportFeedback}`)
+
+    const viewKeyBtnText = await cdp.eval(`document.querySelector('[data-testid="viewkey-toggle-btn"]')?.textContent`)
+    assert(viewKeyBtnText.includes('Synthetic Sample Preview'), `Unexpected View-Key label: ${viewKeyBtnText}`)
+
     await cdp.eval(`document.querySelector('[data-testid="export-json-btn"]').click()`)
     const jsonFile = await waitForFile(DOWNLOAD_DIR, (f) => f.endsWith('.json'))
     const jsonBytes = readFileSync(jsonFile)
@@ -522,14 +528,48 @@ async function main() {
     console.log(JSON.stringify(summary, null, 2))
     console.log('ALL_3_TIERS_PASS')
   } finally {
-    cdp.close()
-    proc.kill()
-    server.close()
-    await sleep(600)
     try {
-      rmSync(USER_DATA_DIR, { recursive: true, force: true })
+      await Promise.race([cdp.send('Browser.close'), sleep(400)])
     } catch {
-      // Ignore transient Windows handle release delay
+      // Ignore if socket closes before reply
+    }
+    try {
+      cdp.close()
+    } catch {
+      // Ignore
+    }
+    server.closeAllConnections?.()
+    server.close()
+
+    const exited = new Promise((res) => {
+      if (proc.exitCode !== null || proc.killed) return res(true)
+      proc.once('exit', () => res(true))
+      setTimeout(() => res(false), 1200)
+    })
+    if (!(await exited)) {
+      if (process.platform === 'win32' && proc.pid) {
+        try {
+          execFileSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { stdio: 'ignore' })
+        } catch {
+          // Process may have already exited
+        }
+      } else {
+        proc.kill('SIGKILL')
+      }
+      await sleep(400)
+    }
+
+    for (let attempt = 0; attempt < 12; attempt++) {
+      try {
+        rmSync(USER_DATA_DIR, { recursive: true, force: true })
+        if (!existsSync(USER_DATA_DIR)) break
+      } catch {
+        // Wait for Windows file handles to release
+      }
+      await sleep(300)
+    }
+    if (existsSync(USER_DATA_DIR)) {
+      throw new Error(`Failed to clean up temp Chrome profile directory: ${USER_DATA_DIR}`)
     }
   }
 }

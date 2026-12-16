@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { simulateSealedBid, type SealedBidSimulation } from '../lib/curveMath'
-import { copyTextHonest } from '../lib/exportAudit'
+import { copyTextHonest, type ShaStatus } from '../lib/exportAudit'
 import {
   formatPricePerMillionBnb,
   formatTokenMillions,
@@ -16,6 +16,7 @@ interface LaunchInspectorProps {
   onCommitBid: (sim: SealedBidSimulation | null) => void
   onOpenAudit: () => void
   shaVerified: boolean
+  shaStatus?: ShaStatus
 }
 
 export function LaunchInspector({
@@ -24,6 +25,7 @@ export function LaunchInspector({
   onCommitBid,
   onOpenAudit,
   shaVerified,
+  shaStatus,
 }: LaunchInspectorProps) {
   const defaultInput = scenario.mode === '4STOCK' ? '0.15' : '0.35'
   const [bidInput, setBidInput] = useState(defaultInput)
@@ -38,21 +40,31 @@ export function LaunchInspector({
     setCopyStatus('idle')
   }
 
-  const activePriceNum = simulation
-    ? simulation.newPriceNum
+  const effectiveStatus: ShaStatus = shaStatus ?? (shaVerified ? 'verified' : 'verifying')
+  const activeSimulation = shaVerified ? simulation : null
+
+  const activePriceNum = activeSimulation
+    ? activeSimulation.newPriceNum
     : scenario.blindBatch.priceWeiPerToken.numerator
-  const activePriceDen = simulation
-    ? simulation.newPriceDen
+  const activePriceDen = activeSimulation
+    ? activeSimulation.newPriceDen
     : scenario.blindBatch.priceWeiPerToken.denominator
 
+  const baselinePriceLabel = formatPricePerMillionBnb(
+    scenario.blindBatch.priceWeiPerToken.numerator,
+    scenario.blindBatch.priceWeiPerToken.denominator,
+    5
+  )
   const clearingPriceLabel = formatPricePerMillionBnb(activePriceNum, activePriceDen, 5)
   const publicMevBnb = formatWeiToBnb(scenario.publicSequential.frontRunMevWei, 3)
   const blindMevBnb = formatWeiToBnb(scenario.blindBatch.frontRunMevWei, 2)
+  const blindExitPnlBnb = formatWeiToBnb(scenario.blindBatch.frontExit.netWei, 3)
   const capBnb = formatWeiToBnb(scenario.capWei, 2)
   const baseTotal = scenario.retailCount + scenario.botCount
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault()
+    if (!shaVerified) return
     const parsed = parseBnbInputToWei(bidInput)
     if (!parsed.ok) {
       setInputError(parsed.error)
@@ -65,6 +77,7 @@ export function LaunchInspector({
   }
 
   const handleCapBreachPreset = () => {
+    if (!shaVerified) return
     const breachAmount = scenario.mode === '4STOCK' ? '0.35' : '0.80'
     setBidInput(breachAmount)
     setInputError(null)
@@ -102,24 +115,42 @@ export function LaunchInspector({
           <dt className="metric-label">Clearing Price</dt>
           <dd className="metric-value" data-testid="inspector-clearing-price">
             {clearingPriceLabel} BNB
-            <span className="metric-sub">per 1M tokens</span>
+            <span className="metric-sub">
+              {activeSimulation
+                ? `Local Simulated Bid (Baseline SSOT: ${baselinePriceLabel})`
+                : 'Baseline SSOT per 1M tokens'}
+            </span>
           </dd>
         </div>
 
         <div className="metric-row">
-          <dt className="metric-label">Sniper MEV Extracted</dt>
+          <dt className="metric-label">Within-Batch Ordering MEV</dt>
           <dd className="metric-value" data-testid="inspector-sniper-mev">
             {blindMevBnb} BNB
-            <span className="metric-sub">vs {publicMevBnb} BNB public</span>
+            <span className="metric-sub">
+              vs {publicMevBnb} BNB public (post-batch PnL: {blindExitPnlBnb} BNB)
+            </span>
           </dd>
         </div>
 
         <div className="metric-row">
           <dt className="metric-label">Sealed Bids</dt>
           <dd className="metric-value" data-testid="inspector-sealed-bids">
-            {simulation ? `${baseTotal + 1} simulated` : `${scenario.blindBatch.auditedWallets} verified`}
+            {!shaVerified
+              ? effectiveStatus === 'verifying'
+                ? 'Verifying proof'
+                : effectiveStatus === 'error'
+                  ? 'SHA-256 Error'
+                  : 'Unverified'
+              : activeSimulation
+                ? `${baseTotal + 1} simulated`
+                : `${scenario.blindBatch.auditedWallets} verified`}
             <span className="metric-sub">
-              {scenario.retailCount} retail, {scenario.botCount} bots
+              {!shaVerified
+                ? 'Awaiting SHA-256 verification'
+                : activeSimulation
+                  ? `Baseline ${baseTotal} + 1 local bid`
+                  : `${scenario.retailCount} retail, ${scenario.botCount} bots`}
             </span>
           </dd>
         </div>
@@ -128,13 +159,23 @@ export function LaunchInspector({
           <dt className="metric-label">Cap Compliance</dt>
           <dd
             className={`metric-value ${
-              simulation?.capBreached ? 'metric-value-amber' : 'metric-value-emerald'
+              !shaVerified
+                ? effectiveStatus === 'verifying'
+                  ? 'metric-value-amber'
+                  : 'metric-value-crimson'
+                : activeSimulation?.capBreached
+                  ? 'metric-value-amber'
+                  : 'metric-value-emerald'
             }`}
             data-testid="inspector-cap-compliance"
           >
-            {simulation?.capBreached
-              ? `${scenario.blindBatch.auditedWallets}/${baseTotal} + 1 clipped`
-              : `${scenario.blindBatch.auditedWallets}/${baseTotal} pass`}
+            {!shaVerified
+              ? effectiveStatus === 'verifying'
+                ? 'Pending check'
+                : 'Unverified'
+              : activeSimulation?.capBreached
+                ? `${scenario.blindBatch.auditedWallets}/${baseTotal} + 1 clipped`
+                : `${scenario.blindBatch.auditedWallets}/${baseTotal} pass`}
             <span className="metric-sub">Wallet cap {capBnb} BNB</span>
           </dd>
         </div>
@@ -149,6 +190,7 @@ export function LaunchInspector({
             type="button"
             className="text-link-btn"
             onClick={handleCapBreachPreset}
+            disabled={!shaVerified}
             data-testid="cap-breach-btn"
           >
             Test Cap Breach
@@ -198,11 +240,11 @@ export function LaunchInspector({
         </button>
       </form>
 
-      {simulation && (
+      {activeSimulation && (
         <div className="bid-result-well" data-testid="sealed-bid-result" role="status">
           <div className="bid-result-row">
             <strong>
-              {simulation.capBreached ? 'Cap Clipped to Limit' : 'Commitment Sealed'}
+              {activeSimulation.capBreached ? 'Cap Clipped to Limit' : 'Commitment Sealed'}
             </strong>
             <button
               type="button"
@@ -217,20 +259,20 @@ export function LaunchInspector({
           <div className="bid-result-row">
             <span>Accepted / Refunded</span>
             <span className="viewkey-mono">
-              {formatWeiToBnb(simulation.acceptedWei, 3)} / {formatWeiToBnb(simulation.refundedExcessWei, 3)} BNB
+              {formatWeiToBnb(activeSimulation.acceptedWei, 3)} / {formatWeiToBnb(activeSimulation.refundedExcessWei, 3)} BNB
             </span>
           </div>
 
           <div className="bid-result-row">
             <span>Est. Uniform Fill</span>
             <span className="viewkey-mono">
-              {formatTokenMillions(simulation.userTokenAtoms, 3)} tokens
+              {formatTokenMillions(activeSimulation.userTokenAtoms, 3)} tokens
             </span>
           </div>
 
           <div className="bid-result-actions">
-            <code className="bid-hash-line" title={simulation.commitment}>
-              {simulation.commitment}
+            <code className="bid-hash-line" title={activeSimulation.commitment}>
+              {activeSimulation.commitment}
             </code>
             <button
               type="button"

@@ -112,8 +112,11 @@ export function AuditProofDialog({
   }, [onClose])
 
   const sampleWallets = useMemo(
-    () => (scenario ? getSampleAuditedWallets(scenario) : []),
-    [scenario]
+    () =>
+      open && isVerified && scenario && scenario.receipt.collectedWei > 0n
+        ? getSampleAuditedWallets(scenario)
+        : [],
+    [open, isVerified, scenario]
   )
 
   const handleExportMd = () => {
@@ -123,7 +126,7 @@ export function AuditProofDialog({
       scenario,
       verifiedSha256: computedSha256,
     })
-    setExportFeedback(res.ok ? `Exported ${res.filename}` : res.error)
+    setExportFeedback(res.ok ? `Prepared download: ${res.filename}` : res.error)
   }
 
   const handleExportJson = () => {
@@ -132,7 +135,9 @@ export function AuditProofDialog({
       proof,
       rawProofText,
     })
-    setExportFeedback(res.ok ? `Exported ${res.filename} (${res.byteLength} bytes)` : res.error)
+    setExportFeedback(
+      res.ok ? `Prepared download: ${res.filename} (${res.byteLength} bytes)` : res.error
+    )
   }
 
   const publicMevBnb = scenario
@@ -141,6 +146,9 @@ export function AuditProofDialog({
   const blindMevBnb = scenario
     ? formatWeiToBnb(scenario.blindBatch.frontRunMevWei, 2)
     : '0.00'
+  const blindExitPnlBnb = scenario
+    ? formatWeiToBnb(scenario.blindBatch.frontExit.netWei, 3)
+    : '0.000'
   const premiumPct = scenario
     ? formatPpmPercent(scenario.publicSequential.retailPricePremiumPpm, 2)
     : '0.00%'
@@ -219,7 +227,9 @@ export function AuditProofDialog({
                   ? `Schema invalid: ${schemaError}`
                   : shaStatus === 'mismatch'
                     ? 'SHA-256 digest mismatch: exports disabled'
-                    : 'Verifying SSOT SHA-256 digest'}
+                    : shaStatus === 'error'
+                      ? 'SHA-256 Error: verification failed, exports disabled'
+                      : 'Verifying SSOT SHA-256 digest'}
               </span>
             </span>
           )}
@@ -240,7 +250,11 @@ export function AuditProofDialog({
               data-testid="viewkey-toggle-btn"
             >
               <KeyIcon />
-              <span>{viewKeyUnlocked ? 'Hide View-Key Audit' : 'Selective View-Key Decrypt'}</span>
+              <span>
+                {viewKeyUnlocked
+                  ? 'Hide Synthetic Sample Preview'
+                  : 'Synthetic Sample Preview (No Browser Decrypt)'}
+              </span>
             </button>
           </div>
 
@@ -251,7 +265,7 @@ export function AuditProofDialog({
                 <span>Public Observer</span>
               </span>
               <span className="actor-detail">
-                Total pool &amp; uniform price only; individual bids hidden
+                Commitment digests, policy/settlement roots &amp; pool totals; no plaintext bid channel
               </span>
             </div>
             <div className="actor-row">
@@ -260,7 +274,7 @@ export function AuditProofDialog({
                 <span>MEV Sniper Bot</span>
               </span>
               <span className="actor-detail">
-                0 mempool alpha, 0.00 BNB within-batch ordering profit
+                Public metadata + own bid only; 0.00 BNB within-batch ordering MEV (post-batch PnL possible)
               </span>
             </div>
             <div className="actor-row">
@@ -269,7 +283,7 @@ export function AuditProofDialog({
                 <span>Launchpad Operator</span>
               </span>
               <span className="actor-detail">
-                Salted commitments; trusted for completeness &amp; key custody
+                Sees plaintext bid, salt &amp; cap/price limits at reveal &amp; settlement; trusted for completeness &amp; key custody
               </span>
             </div>
             <div className="actor-row">
@@ -278,14 +292,17 @@ export function AuditProofDialog({
                 <span>Compliance Auditor (View Key)</span>
               </span>
               <span className="actor-detail">
-                Selective per-wallet cap verification only (HKDF + AES-256-GCM)
+                Opens wallet, paid BNB, cap flag, salt hash &amp; exact token atoms (HKDF + AES-256-GCM in core)
               </span>
             </div>
           </div>
 
           {viewKeyUnlocked && isVerified && scenario && (
             <div className="viewkey-panel" data-testid="viewkey-decrypted-panel">
-              <table className="viewkey-table" aria-label="Selective compliance view-key disclosure sample">
+              <p className="viewkey-disclosure" data-testid="viewkey-disclosure">
+                Synthetic Sample Preview (no browser AES-256-GCM decrypt). Core runs HKDF-SHA256 + AES-256-GCM; rows below match core Hamilton-apportioned atoms exactly.
+              </p>
+              <table className="viewkey-table" aria-label="Synthetic sample compliance audit rows">
                 <thead>
                   <tr>
                     <th>Synthetic Wallet</th>
@@ -293,6 +310,7 @@ export function AuditProofDialog({
                     <th>Paid BNB</th>
                     <th>Tier Cap</th>
                     <th>Allocated</th>
+                    <th>Salt Hash</th>
                     <th>Cap Check</th>
                   </tr>
                 </thead>
@@ -305,7 +323,12 @@ export function AuditProofDialog({
                       <td>{row.role}</td>
                       <td className="viewkey-mono">{formatWeiToBnb(row.paidWei, 3)}</td>
                       <td className="viewkey-mono">{formatWeiToBnb(row.tierCapWei, 2)}</td>
-                      <td className="viewkey-mono">{formatTokenMillions(row.tokenAtoms, 2)}</td>
+                      <td className="viewkey-mono" title={`${row.tokenAtoms.toString()} atoms`}>
+                        {formatTokenMillions(row.tokenAtoms, 2)}
+                      </td>
+                      <td className="viewkey-mono" title={row.saltHash}>
+                        {row.saltHash.slice(0, 6)}…{row.saltHash.slice(-4)}
+                      </td>
                       <td className="viewkey-pass">{row.capCompliant ? 'Pass' : 'Violation'}</td>
                     </tr>
                   ))}
@@ -340,7 +363,9 @@ export function AuditProofDialog({
               </div>
               <div className="bar-metrics">
                 <span className="bar-metric-public">{publicMevBnb} BNB Public</span>
-                <span className="bar-metric-blind">{blindMevBnb} BNB BlindCurve</span>
+                <span className="bar-metric-blind">
+                  {blindMevBnb} BNB BlindCurve (post-batch PnL: {blindExitPnlBnb} BNB)
+                </span>
               </div>
             </div>
 
