@@ -11,7 +11,12 @@ import {
   UNIT,
   type Hex,
 } from './crypto'
-import type { ScenarioMode, ValidatedPool, ValidatedScenario } from './ssot'
+import {
+  pricePerMillionBnbNumber,
+  type ScenarioMode,
+  type ValidatedPool,
+  type ValidatedScenario,
+} from './ssot'
 
 export interface CurvePoint {
   supplyM: number
@@ -273,13 +278,17 @@ export function buildCurveSeries(
     label: 'After Bot Exit',
   })
 
-  // Baseline SSOT uniform clearing coordinate (exact pool ratio)
+  // Baseline SSOT uniform clearing coordinate (exact rational round half-up, matching labels)
   const baselineCollected = scenario.receipt.collectedWei
   const baselineTokens = scenario.receipt.tokensOut
   const baselineClearingSupplyM = soldSupplyMillions(initial.y, initial.y - baselineTokens)
   const baselineClearingPricePerM =
     baselineTokens > 0n
-      ? Number((baselineCollected * 1_000_000n * 100_000n) / baselineTokens) / 100_000
+      ? pricePerMillionBnbNumber(
+          scenario.blindBatch.priceWeiPerToken.numerator,
+          scenario.blindBatch.priceWeiPerToken.denominator,
+          5
+        )
       : marginalPricePerMillion(initial)
 
   // Active BlindCurve uniform clearing coordinate (baseline SSOT or baseline + local simulated bid)
@@ -301,7 +310,7 @@ export function buildCurveSeries(
       : scenario.blindBatch.priceWeiPerToken.denominator
   const clearingPricePerM =
     clearingQuote.tokens > 0n
-      ? Number((clearingQuote.cost * 1_000_000n * 100_000n) / clearingQuote.tokens) / 100_000
+      ? pricePerMillionBnbNumber(clearingPriceNum, clearingPriceDen, 5)
       : marginalPricePerMillion(initial)
 
   // Flat uniform clearing price across the entire filled supply [0 .. clearingSupplyM]
@@ -369,8 +378,19 @@ export function simulateSealedBid(
   const newCollectedWei = scenario.receipt.collectedWei + acceptedWei
   const newQuote = poolBuy(scenario.initialPool, newCollectedWei)
   const newTokensOut = newQuote.tokens
-  const userTokenAtoms =
-    newCollectedWei > 0n ? (newTokensOut * acceptedWei) / newCollectedWei : 0n
+  const orders52 = [
+    ...getSyntheticOrders(scenario.mode).map((o) => ({
+      bidder: o.wallet,
+      weight: o.acceptedWei,
+    })),
+    { bidder, weight: acceptedWei },
+  ]
+  const paid52 = apportion(newQuote.cost, orders52)
+  const tokens52 = apportion(
+    newTokensOut,
+    orders52.map((o) => ({ bidder: o.bidder, weight: paid52.get(o.bidder) ?? 0n }))
+  )
+  const userTokenAtoms = acceptedWei > 0n ? (tokens52.get(bidder) ?? 0n) : 0n
 
   const newPriceNum = newCollectedWei * UNIT
   const newPriceDen = newTokensOut > 0n ? newTokensOut : 1n

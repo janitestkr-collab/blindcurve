@@ -286,17 +286,26 @@ function parseScenario(raw: unknown): ValidatedScenario | null {
     return null
   }
 
-  // Exact reserve, quote & accounting conservation invariants (reject zero-collected / raised drift)
+  // Exact reserve, quote, threshold, migration & curve-rounding conservation invariants
   const raisedDelta = finalPoolBeforeExit.raised - initialPool.raised
   const expectedQuoteTokens = (initialPool.y * collectedWei) / (initialPool.x + collectedWei)
+  const expectedCurveRounding =
+    finalPoolBeforeExit.x * finalPoolBeforeExit.y - initialPool.x * initialPool.y
   const escrowBalanced = escrowWei === collectedWei + returnedWei + forfeitedWei
   const poolBalanced =
     collectedWei > 0n &&
+    initialPool.x > initialPool.raised &&
+    initialPool.raised < initialPool.threshold &&
+    finalPoolBeforeExit.threshold === initialPool.threshold &&
     raisedDelta === collectedWei &&
-    finalPoolBeforeExit.raised <= initialPool.threshold &&
+    finalPoolBeforeExit.raised <= finalPoolBeforeExit.threshold &&
+    migrate === (finalPoolBeforeExit.raised >= finalPoolBeforeExit.threshold) &&
     finalPoolBeforeExit.x - initialPool.x === collectedWei &&
     initialPool.y - finalPoolBeforeExit.y === tokensOut &&
     expectedQuoteTokens === tokensOut &&
+    expectedCurveRounding >= 0n &&
+    expectedCurveRounding < finalPoolBeforeExit.x &&
+    curveRounding === expectedCurveRounding &&
     priceNum > 0n &&
     priceNum === collectedWei * 10n ** 18n &&
     priceDen === tokensOut
@@ -449,16 +458,36 @@ export function formatWeiToBnb(wei: bigint, decimals = 3): string {
   return `${neg ? '-' : ''}${whole.toString()}.${frac}`
 }
 
+export function scalePricePerMillionBnb(
+  numerator: bigint,
+  denominator: bigint,
+  decimals = 5
+): bigint {
+  if (denominator <= 0n) return 0n
+  // price per 1 token in wei = numerator / denominator
+  // price per 1,000,000 tokens in BNB = (numerator * 1_000_000 / denominator) / 1e18
+  const scale = 10n ** BigInt(decimals)
+  const denom = denominator * 10n ** 18n
+  return (numerator * 1_000_000n * scale + denom / 2n) / denom
+}
+
+export function pricePerMillionBnbNumber(
+  numerator: bigint,
+  denominator: bigint,
+  decimals = 5
+): number {
+  if (denominator <= 0n) return 0
+  return Number(scalePricePerMillionBnb(numerator, denominator, decimals)) / 10 ** decimals
+}
+
 export function formatPricePerMillionBnb(
   numerator: bigint,
   denominator: bigint,
   decimals = 5
 ): string {
-  if (denominator <= 0n) return '0.00000'
-  // price per 1 token in wei = numerator / denominator
-  // price per 1,000,000 tokens in BNB = (numerator * 1_000_000 / denominator) / 1e18
+  if (denominator <= 0n) return `0.${'0'.repeat(decimals)}`
   const scale = 10n ** BigInt(decimals)
-  const scaled = (numerator * 1_000_000n * scale + (denominator * 10n ** 18n) / 2n) / (denominator * 10n ** 18n)
+  const scaled = scalePricePerMillionBnb(numerator, denominator, decimals)
   const whole = scaled / scale
   const frac = (scaled % scale).toString().padStart(decimals, '0')
   return `${whole.toString()}.${frac}`

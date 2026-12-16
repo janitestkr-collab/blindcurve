@@ -24,6 +24,7 @@ import {
 } from '../lib/exportAudit'
 import {
   EXPECTED_PROOF_SHA256,
+  formatPricePerMillionBnb,
   parseAndValidateProofText,
   parseBnbInputToWei,
   validateClearingProof,
@@ -583,5 +584,118 @@ describe('BlindCurve SSOT, Crypto, Math & Audit Hygiene', () => {
       URL.createObjectURL = origCreateObjectURL
       URL.revokeObjectURL = origRevokeObjectURL
     }
+  })
+
+  it('19. [P1-2] rejects mutated finalPoolBeforeExit.threshold="1" and blocks verified badges & exports even with matching SHA', async () => {
+    const mutated = JSON.parse(clearingProofRaw) as Record<string, unknown>
+    const scenarios = mutated.scenarios as Array<Record<string, Record<string, unknown>>>
+    const finalPool = scenarios[0].blindBatch.finalPoolBeforeExit as Record<string, unknown>
+    finalPool.threshold = '1'
+
+    expect(validateClearingProof(mutated).ok).toBe(false)
+
+    const mutatedRaw = JSON.stringify(mutated)
+    const mutatedSha = await sha256Hex(mutatedRaw)
+    render(<App rawProofOverride={mutatedRaw} expectedShaOverride={mutatedSha} />)
+
+    await waitFor(() => {
+      expect(screen.getByTestId('ssot-error-banner')).toHaveTextContent('SSOT validation blocked')
+    })
+    fireEvent.click(screen.getByTestId('open-audit-btn'))
+    const dialog = screen.getByTestId('audit-proof-dialog')
+    expect(screen.getByTestId('unverified-pill')).toHaveTextContent('Schema invalid')
+    expect(dialog).not.toHaveTextContent('100.000% verified')
+    expect(dialog).not.toHaveTextContent('51/51 Commitments Valid')
+    expect(screen.getByTestId('export-md-btn')).toBeDisabled()
+    expect(screen.getByTestId('export-json-btn')).toBeDisabled()
+  })
+
+  it('20. [P1-2] rejects receipt.migrate=true below threshold and blocks verified badges & exports even with matching SHA', async () => {
+    const mutated = JSON.parse(clearingProofRaw) as Record<string, unknown>
+    const scenarios = mutated.scenarios as Array<Record<string, Record<string, unknown>>>
+    scenarios[0].receipt.migrate = true
+
+    expect(validateClearingProof(mutated).ok).toBe(false)
+
+    const mutatedRaw = JSON.stringify(mutated)
+    const mutatedSha = await sha256Hex(mutatedRaw)
+    render(<App rawProofOverride={mutatedRaw} expectedShaOverride={mutatedSha} />)
+
+    await waitFor(() => {
+      expect(screen.getByTestId('ssot-error-banner')).toHaveTextContent('SSOT validation blocked')
+    })
+    fireEvent.click(screen.getByTestId('open-audit-btn'))
+    const dialog = screen.getByTestId('audit-proof-dialog')
+    expect(screen.getByTestId('unverified-pill')).toHaveTextContent('Schema invalid')
+    expect(dialog).not.toHaveTextContent('100.000% verified')
+    expect(dialog).not.toHaveTextContent('51/51 Commitments Valid')
+    expect(screen.getByTestId('export-md-btn')).toBeDisabled()
+    expect(screen.getByTestId('export-json-btn')).toBeDisabled()
+  })
+
+  it('21. [P1-2] rejects mutated curveRounding="0" and blocks verified badges & exports even with matching SHA', async () => {
+    const mutated = JSON.parse(clearingProofRaw) as Record<string, unknown>
+    const scenarios = mutated.scenarios as Array<Record<string, Record<string, unknown>>>
+    scenarios[0].blindBatch.curveRounding = '0'
+
+    expect(validateClearingProof(mutated).ok).toBe(false)
+
+    const mutatedRaw = JSON.stringify(mutated)
+    const mutatedSha = await sha256Hex(mutatedRaw)
+    render(<App rawProofOverride={mutatedRaw} expectedShaOverride={mutatedSha} />)
+
+    await waitFor(() => {
+      expect(screen.getByTestId('ssot-error-banner')).toHaveTextContent('SSOT validation blocked')
+    })
+    fireEvent.click(screen.getByTestId('open-audit-btn'))
+    const dialog = screen.getByTestId('audit-proof-dialog')
+    expect(screen.getByTestId('unverified-pill')).toHaveTextContent('Schema invalid')
+    expect(dialog).not.toHaveTextContent('100.000% verified')
+    expect(dialog).not.toHaveTextContent('51/51 Commitments Valid')
+    expect(screen.getByTestId('export-md-btn')).toBeDisabled()
+    expect(screen.getByTestId('export-json-btn')).toBeDisabled()
+  })
+
+  it('22. [Precision] unifies chart Y coordinate and clearing price label rounding at 4STOCK 0.1555 BNB (0.31309)', async () => {
+    const parsed = parseAndValidateProofText(clearingProofRaw)
+    expect(parsed.ok).toBe(true)
+    if (!parsed.ok) return
+    const stock = parsed.data.scenarios[0]
+
+    const series = buildCurveSeries(stock, 155500000000000000n)
+    const label = formatPricePerMillionBnb(series.clearingPriceNum, series.clearingPriceDen, 5)
+    expect(label).toBe('0.31309')
+    expect(series.clearingPricePerM).toBe(0.31309)
+    expect(series.blindPoints[0].pricePerM).toBe(0.31309)
+    expect(series.blindPoints[1].pricePerM).toBe(0.31309)
+    expect(series.clearingPricePerM.toFixed(5)).toBe(label)
+
+    render(<App />)
+    await waitFor(() => {
+      expect(screen.getByTestId('clearing-status-chip')).toHaveTextContent('Verified Replay')
+    })
+    fireEvent.change(screen.getByTestId('sealed-bid-input'), { target: { value: '0.1555' } })
+    fireEvent.click(screen.getByTestId('seal-commit-btn'))
+    expect(screen.getByTestId('chart-clearing-label')).toHaveTextContent('0.31309 BNB / 1M')
+    expect(screen.getByTestId('inspector-clearing-price')).toHaveTextContent('0.31309 BNB')
+  })
+
+  it('23. [Precision] matches core Hamilton largest-remainder allocation atom-for-atom on 52nd simulated wallet fill', () => {
+    const parsed = parseAndValidateProofText(clearingProofRaw)
+    expect(parsed.ok).toBe(true)
+    if (!parsed.ok) return
+    const [stock, meme] = parsed.data.scenarios
+
+    // 4STOCK default 0.15 BNB: exact core Hamilton apportionment is +1 atom over simple floor
+    const stockDefault = simulateSealedBid(stock, 150000000000000000n, keccakLabel('test-salt'))
+    expect(stockDefault.userTokenAtoms).toBe(479187298342011947736639n)
+
+    // 4STOCK cap-clipped 0.35 BNB (accepted 0.20 BNB): exact core Hamilton apportionment
+    const stockClipped = simulateSealedBid(stock, 350000000000000000n, keccakLabel('test-salt'))
+    expect(stockClipped.userTokenAtoms).toBe(637897489873377348260134n)
+
+    // MEME default 0.35 BNB: exact core Hamilton apportionment is +1 atom over simple floor
+    const memeDefault = simulateSealedBid(meme, 350000000000000000n, keccakLabel('test-salt'))
+    expect(memeDefault.userTokenAtoms).toBe(7366560026940562384239771n)
   })
 })
