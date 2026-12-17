@@ -1,0 +1,73 @@
+{
+  "schema": "BlindCurve/EvidenceManifest/1",
+  "chainId": "56",
+  "synthetic": true,
+  "verifiedDate": "2026-12-17",
+  "verifiedSourceRevision": "working-tree-v3",
+  "note": "SHA-256 digests lock artifact identity only; they are not cryptographic signatures or proof of live network execution.",
+  "testCounts": {
+    "core": {
+      "v1Engine": 30,
+      "v2EvmZk": 11,
+      "v3UnifiedAndTotal": 9,
+      "total": 50,
+      "passed": 50,
+      "skipped": 0
+    },
+    "web": {
+      "total": 29,
+      "passed": 29,
+      "skipped": 0
+    },
+    "abiParityChecksSeparateFromUnitTests": {
+      "v2SevenWordChecks": 102,
+      "v3AdmissionChecks": 102
+    }
+  },
+  "artifacts": {
+    "clearingProof": {
+      "version": "BlindCurve/1",
+      "source": "offline-synthetic-v1-replay",
+      "parentSha256": null,
+      "corePath": "core/exports/clearing_proof.json",
+      "webPath": "web/src/data/clearingProof.json",
+      "byteLength": 7846,
+      "sha256": "6d66f3c4d87df633623244621c8ef38547f45e992372060fb19d7a1f612841b9",
+      "command": "cd core && npm run verify",
+      "claim": "v1 synthetic 51-wallet batch clearing replay (4STOCK and MEME)"
+    },
+    "evmZkProof": {
+      "version": "BlindCurve/EVM-ZK/1",
+      "source": "solc-0.8.30-cancun-ethereumjs-10.1.3-local",
+      "parentSha256": "6d66f3c4d87df633623244621c8ef38547f45e992372060fb19d7a1f612841b9",
+      "corePath": "core/exports/evm_zk_proof.json",
+      "webPath": "web/src/data/evmZkProof.json",
+      "byteLength": 18031,
+      "sha256": "007a3d807d0a84960d151ebd14590ce83885e694c86ad14756e55f76b2a71b58",
+      "command": "cd core && node verification/suite.mjs check",
+      "claim": "v2 compiled Solidity (BlindCurveHook, BlindCurveSettlementVerifier, BlindCurveBidProof) local EVM record: 102 seven-word ABI checks + 2 v2 range proofs"
+    },
+    "admissionV3": {
+      "version": "BlindCurve/AdmissionV3/1",
+      "source": "solc-0.8.30-cancun-ethereumjs-10.1.3-local",
+      "parentSha256": "007a3d807d0a84960d151ebd14590ce83885e694c86ad14756e55f76b2a71b58",
+      "corePath": "core/exports/admission_v3.json",
+      "webPath": "web/src/data/admissionV3.json",
+      "byteLength": 26268,
+      "sha256": "eae3a975bcd1df20e7ea3fafb925b2707e96099fe707df632f43c5094426af56",
+      "command": "cd core && node verification/buildV3.mjs --check",
+      "claim": "v3 compiled BlindCurveAdmissionV3.sol runtime bytecode, ABI, and verifyBid selector 0xfd64b119"
+    },
+    "receiptV3": {
+      "version": "BlindCurve/ReceiptV3/1",
+      "source": "solc-0.8.30-cancun-ethereumjs-10.1.3-local",
+      "parentSha256": "eae3a975bcd1df20e7ea3fafb925b2707e96099fe707df632f43c5094426af56",
+      "corePath": "core/exports/receipt_v3.json",
+      "webPath": "web/src/data/receiptV3.json",
+      "byteLength": 701042,
+      "sha256": "42210eb44d19c73cdeed686a15477a179f88cc1458e901e3d5863026971e62ad",
+      "command": "cd core && node verification/receiptV3.mjs verify",
+      "claim": "v3-capped 51x2 unified admission proofs and BlindCurveTotalV3 aggregate total receipts (100% full-fill, 0 refunds, 0 forfeits)"
+    }
+  }
+}

@@ -8,15 +8,15 @@ export function VisibilityBar() {
     >
       <div className="visibility-cell">
         <LockIcon className="visibility-icon" />
-        <span>Sealed Pre-Close: Plaintext Bid &amp; Salt</span>
+        <span>Sealed Pre-Close: Hidden Amount (C), Price (D) &amp; Salt</span>
       </div>
       <div className="visibility-cell">
         <EyeIcon className="visibility-icon" />
-        <span>Publicly Verifiable: Total Supply &amp; Clearing Price</span>
+        <span>Publicly Verifiable: Wallet Cap Proof, Roots (P, R) &amp; Full-Fill Total</span>
       </div>
       <div className="visibility-cell">
         <KeyIcon className="visibility-icon" />
-        <span>Auditor View-Key: Wallet, BNB, Cap, Salt Hash &amp; Atoms</span>
+        <span>Auditor View-Key: Wallet, Paid BNB, Cap Flag, Salt Hash &amp; Atoms</span>
       </div>
     </section>
   )

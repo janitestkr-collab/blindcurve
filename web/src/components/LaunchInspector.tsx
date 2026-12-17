@@ -227,7 +227,7 @@ export function LaunchInspector({
         >
           {inputError
             ? inputError
-            : `Local Keccak-256 commitment preview (max cap ${capBnb} BNB).`}
+            : `v1 local 52nd-wallet preview with cap clipping (max cap ${capBnb} BNB). For strict v3 ZK + EVM admission, use the verifier panel.`}
         </div>
 
         <button
@@ -304,8 +304,10 @@ export function LaunchInspector({
             protocol fee, or production key custody is claimed.
           </p>
           <p>
-            BlindCurveHook.sol is an uncompiled local reference interface. Verify official
-            OpenFour addresses before any deployment.
+            Solidity contracts (v2 hook/verifier/bidProof and v3 admission/total) compile locally with solc 0.8.30 (Cancun, 200 runs) and run on EthereumJS EVM (warm precompiles, no RPC). OpenFour Hook is a proposed local adapter; verify official Hub addresses, ABI, fees, and custody before any deployment.
+          </p>
+          <p>
+            Public inputs include wallet, tier cap, and Merkle path. Operator plaintext access at reveal, censorship resistance, private transport, and symmetric key custody remain external trust assumptions. Experimental BN254 proofs are unaudited.
           </p>
           <button
             type="button"

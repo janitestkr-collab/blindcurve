@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import clearingProofRaw from './data/clearingProof.json?raw'
 import { AuditProofDialog } from './components/AuditProofDialog'
+import { BidVerifier } from './components/BidVerifier'
 import { BondingCurveChart } from './components/BondingCurveChart'
 import { AlertIcon } from './components/Icons'
 import { LaunchInspector } from './components/LaunchInspector'
@@ -19,6 +20,7 @@ import {
   parseAndValidateProofText,
   type ScenarioMode,
 } from './lib/ssot'
+import { loadAndVerifyV3Evidence, type VerifiedV3EvidenceState } from './lib/v3Evidence'
 
 export interface AppProps {
   rawProofOverride?: string
@@ -63,6 +65,14 @@ export function App({
   const [shuffleIndex, setShuffleIndex] = useState(0)
   const [shuffleResult, setShuffleResult] = useState<ShuffleCheckResult | null>(null)
   const [bidSimulation, setBidSimulation] = useState<SealedBidSimulation | null>(null)
+  const [v3Evidence, setV3Evidence] = useState<VerifiedV3EvidenceState>({
+    status: 'verifying',
+    admissionSha256: null,
+    receiptSha256: null,
+    receiptDoc: null,
+    receiptRaw: null,
+    error: null,
+  })
 
   // Bind SHA result to exact (rawProofText, expectedSha, hashFn) identity so prop swaps
   // evaluate to 'verifying' synchronously on the very first render (zero 1-render stale leak).
@@ -123,6 +133,16 @@ export function App({
       guard.invalidate()
     }
   }, [rawProofText, expectedSha, hashFn, validation.ok])
+
+  useEffect(() => {
+    let active = true
+    void loadAndVerifyV3Evidence().then((res) => {
+      if (active) setV3Evidence(res)
+    })
+    return () => {
+      active = false
+    }
+  }, [])
 
   const activeScenarioMode: ScenarioMode =
     activeTab === 'OPENFOUR' ? lastScenarioMode : activeTab
@@ -230,7 +250,10 @@ export function App({
                 selectedModule={selectedModule}
                 onSelectModule={handleSelectModule}
                 showHookPanel={activeTab === 'OPENFOUR' || modulePanelOpen}
+                v3Evidence={v3Evidence}
               />
+
+              <BidVerifier mode={activeScenarioMode} disabled={!shaVerified} />
 
               <VisibilityBar />
             </div>
@@ -271,6 +294,7 @@ export function App({
         shaStatus={effectiveShaStatus}
         computedSha256={effectiveComputedSha256}
         schemaError={validation.ok ? null : validation.error}
+        v3Evidence={v3Evidence}
       />
     </>
   )

@@ -13,6 +13,7 @@ import {
   type ValidatedClearingProof,
   type ValidatedScenario,
 } from '../lib/ssot'
+import { EVIDENCE_MANIFEST, type VerifiedV3EvidenceState } from '../lib/v3Evidence'
 import {
   AlertIcon,
   BlindCurveMark,
@@ -32,6 +33,7 @@ interface AuditProofDialogProps {
   shaStatus: ShaStatus
   computedSha256: string | null
   schemaError: string | null
+  v3Evidence?: VerifiedV3EvidenceState
 }
 
 export function AuditProofDialog({
@@ -43,6 +45,7 @@ export function AuditProofDialog({
   shaStatus,
   computedSha256,
   schemaError,
+  v3Evidence,
 }: AuditProofDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const [viewKeyUnlocked, setViewKeyUnlocked] = useState(false)
@@ -168,6 +171,8 @@ export function AuditProofDialog({
     ? Math.min(1, Number(scenario.publicSequential.retailPricePremiumPpm) / 140_000 + 0.12)
     : 0.3
 
+  const v3Verified = v3Evidence?.status === 'verified'
+
   return (
     <dialog
       ref={dialogRef}
@@ -235,6 +240,53 @@ export function AuditProofDialog({
           )}
         </div>
 
+        {/* Versioned Evidence Separation: v1 replay / v2 EVM+ZK / v3 unified admission + total */}
+        <section className="dialog-section" aria-labelledby="evidence-tiers-heading">
+          <h2 id="evidence-tiers-heading" className="dialog-section-title">
+            Evidence artifacts separated by verification layer (v1 / v2 / v3)
+          </h2>
+          <div className="viewkey-panel" data-testid="evidence-tiers-table">
+            <table className="viewkey-table evidence-table" aria-label="Versioned verification evidence summary">
+              <thead>
+                <tr>
+                  <th>Layer</th>
+                  <th>Artifact</th>
+                  <th>Scope &amp; Execution</th>
+                  <th>SHA-256 (prefix)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>v1 Replay</strong></td>
+                  <td className="viewkey-mono">clearing_proof.json</td>
+                  <td>51x2 synthetic clearing + core HKDF/AES-256-GCM audit</td>
+                  <td className="viewkey-mono" title={EVIDENCE_MANIFEST.artifacts.clearingProof.sha256}>
+                    {EVIDENCE_MANIFEST.artifacts.clearingProof.sha256.slice(0, 14)}…
+                  </td>
+                </tr>
+                <tr>
+                  <td><strong>v2 EVM+ZK</strong></td>
+                  <td className="viewkey-mono">evm_zk_proof.json</td>
+                  <td>solc 0.8.30 Cancun (3 contracts), 102 ABI checks + 2 v2 range proofs</td>
+                  <td className="viewkey-mono" title={EVIDENCE_MANIFEST.artifacts.evmZkProof.sha256}>
+                    {EVIDENCE_MANIFEST.artifacts.evmZkProof.sha256.slice(0, 14)}…
+                  </td>
+                </tr>
+                <tr>
+                  <td><strong>v3 Unified</strong></td>
+                  <td className="viewkey-mono">admission_v3.json + receipt_v3.json</td>
+                  <td>
+                    Single C + mandatory admit/freeze/open/clearV3, 102 v3 proofs + full-fill total receipt ({v3Verified ? 'SHA verified' : v3Evidence?.status ?? 'pending'})
+                  </td>
+                  <td className="viewkey-mono" title={EVIDENCE_MANIFEST.artifacts.receiptV3.sha256}>
+                    {EVIDENCE_MANIFEST.artifacts.receiptV3.sha256.slice(0, 14)}…
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
         {/* 4-Row Actor Visibility Matrix + Selective View-Key Decrypt Toggle */}
         <section className="dialog-section" aria-labelledby="actor-matrix-heading">
           <div className="dialog-section-head">
@@ -265,7 +317,7 @@ export function AuditProofDialog({
                 <span>Public Observer</span>
               </span>
               <span className="actor-detail">
-                Commitment digests, policy/settlement roots &amp; pool totals; no plaintext bid channel
+                Public wallet, tier cap, Merkle path, commitment C, roots P/R &amp; aggregate total proof (full-fill only)
               </span>
             </div>
             <div className="actor-row">
@@ -274,7 +326,7 @@ export function AuditProofDialog({
                 <span>MEV Sniper Bot</span>
               </span>
               <span className="actor-detail">
-                Public metadata + own bid only; 0.00 BNB within-batch ordering MEV (post-batch PnL possible)
+                Public metadata + own bid only; 0.00 BNB within-batch ordering MEV (post-batch PnL remains separate)
               </span>
             </div>
             <div className="actor-row">
@@ -283,7 +335,7 @@ export function AuditProofDialog({
                 <span>Launchpad Operator</span>
               </span>
               <span className="actor-detail">
-                Sees plaintext bid, salt &amp; cap/price limits at reveal &amp; settlement; trusted for completeness &amp; key custody
+                Sees plaintext bid, salt &amp; cap/price limits at reveal &amp; settlement; trusted for censorship resistance &amp; key custody
               </span>
             </div>
             <div className="actor-row">
@@ -409,13 +461,23 @@ export function AuditProofDialog({
             </div>
           </div>
         </section>
+
+        {/* Bottom Scope & Limitations Disclosure */}
+        <section className="dialog-section" aria-labelledby="scope-limits-heading">
+          <h2 id="scope-limits-heading" className="dialog-section-title">
+            Scope &amp; trust assumptions
+          </h2>
+          <p className="scope-inline-text" data-testid="audit-scope-limits">
+            Public inputs include wallet address, tier cap, and Merkle path. Operator retains plaintext access at reveal, censorship risk, and symmetric view-key custody; external authentication, private transport, and escrow custody are assumed outside this repository. BN254 v2/v3 proofs are unaudited experimental cryptography; EVM gas reflects local EthereumJS Cancun execution (warm ECADD/ECMUL, no RPC or mainnet fees). 0.00 BNB measures within-batch ordering advantage on the synthetic batch only; regular post-batch exit PnL remains separate.
+          </p>
+        </section>
       </div>
 
       <div className="dialog-footer">
         <div className="dialog-scope-note" role="status" data-testid="export-feedback">
           {exportFeedback
             ? exportFeedback
-            : 'Synthetic Benchmark & OpenFour Integration Scope (BSC Chain ID 56, offline replay).'}
+            : 'Synthetic Benchmark & Proposed Local OpenFour Adapter (BSC Chain ID 56, offline replay).'}
         </div>
 
         <div className="dialog-actions">

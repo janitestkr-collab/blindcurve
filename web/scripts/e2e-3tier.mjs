@@ -87,6 +87,8 @@ async function launchChrome(debugPort) {
       '--no-sandbox',
       '--disable-dev-shm-usage',
       '--disable-extensions',
+      '--no-first-run',
+      '--no-default-browser-check',
       `--remote-debugging-port=${debugPort}`,
       `--user-data-dir=${USER_DATA_DIR}`,
       '--window-size=1440,900',
@@ -262,6 +264,7 @@ async function main() {
   const failedRequests = []
   const summary = { tier1: {}, tier2: {}, tier3: {}, downloads: {}, screenshots: [] }
 
+  let runError = null
   try {
     await cdp.ready
     await cdp.send('Page.enable')
@@ -345,6 +348,51 @@ async function main() {
     assert(commitText.includes('Commitment Sealed') && /0x[0-9a-f]{64}/.test(commitText),
       `Commitment hash missing: ${commitText}`)
 
+    // A2 Live Browser Web Worker v3 BN254 ZK + EthereumJS Cancun EVM + 1-Bit Tamper Test
+    await cdp.eval(`document.querySelector('[data-testid="v3-prove-btn"]').click()`)
+    const v3Verdict = await waitForCondition(
+      cdp,
+      `document.querySelector('[data-testid="v3-verdict-chip"]')?.textContent`,
+      20000,
+      'v3 live worker proof verdict'
+    )
+    assert(
+      v3Verdict.includes('TS + Browser EVM Verified') || v3Verdict.includes('TS Verified'),
+      `Unexpected v3 verdict: ${v3Verdict}`
+    )
+    const v3EvmMetric = await cdp.eval(`document.querySelector('[data-testid="v3-evm-metric"]')?.textContent`)
+    const v3BidId1 = await cdp.eval(`document.querySelector('[data-testid="v3-bid-id"]')?.getAttribute('title')`)
+    assert(v3BidId1 && /^0x[0-9a-f]{64}$/.test(v3BidId1), `Invalid v3 bidId: ${v3BidId1}`)
+
+    // Export public-only v3 proof JSON via real CDP download and verify ZERO private fields
+    await cdp.eval(`document.querySelector('[data-testid="v3-export-btn"]').click()`)
+    const v3PubFile = await waitForFile(DOWNLOAD_DIR, (f) => f.startsWith('blindcurve-public-bid-v3-') && f.endsWith('.json'))
+    const v3PubDoc = JSON.parse(readFileSync(v3PubFile, 'utf8'))
+    assert(v3PubDoc.version === 'BlindCurve/PublicBidV3/1', `Unexpected v3 public export version: ${v3PubDoc.version}`)
+    for (const forbidden of ['salt', 'blind', 'amountWei', 'maxPriceWei', 'opening', 'fills']) {
+      assert(!Object.prototype.hasOwnProperty.call(v3PubDoc, forbidden), `Private field leaked in v3 export: ${forbidden}`)
+    }
+
+    // Flip 1 bit on proof[0].z0 and verify BOTH TS and Browser EVM reject cleanly
+    await cdp.eval(`document.querySelector('[data-testid="v3-tamper-btn"]').click()`)
+    const tamperChip = await waitForCondition(
+      cdp,
+      `document.querySelector('[data-testid="v3-tamper-chip"]')?.textContent`,
+      20000,
+      'v3 1-bit tamper rejection'
+    )
+    assert(
+      tamperChip.includes('1-Bit Tamper Rejected') && tamperChip.includes('TS: false'),
+      `Unexpected 1-bit tamper result: ${tamperChip}`
+    )
+    if (v3Verdict.includes('TS + Browser EVM Verified')) {
+      assert(tamperChip.includes('EVM: false'), `Expected live browser EVM rejection, got: ${tamperChip}`)
+    }
+    await cdp.eval(`document.querySelector('[data-testid="v3-bid-verifier"]').scrollIntoView({ block: 'center' })`)
+    await sleep(160)
+    summary.screenshots.push(await cdp.screenshot('01b-desktop-1440-v3-verifier.png'))
+    await cdp.eval(`window.scrollTo(0, 0)`)
+
     // Open Audit Proof native <dialog>, verify 4 verified pills, unlock Selective View-Key, download MD & JSON
     await cdp.eval(`document.querySelector('[data-testid="open-audit-btn"]').click()`)
     await waitForCondition(
@@ -386,7 +434,7 @@ async function main() {
     assert(viewKeyBtnText.includes('Synthetic Sample Preview'), `Unexpected View-Key label: ${viewKeyBtnText}`)
 
     await cdp.eval(`document.querySelector('[data-testid="export-json-btn"]').click()`)
-    const jsonFile = await waitForFile(DOWNLOAD_DIR, (f) => f.endsWith('.json'))
+    const jsonFile = await waitForFile(DOWNLOAD_DIR, (f) => f === 'clearing_proof.json')
     const jsonBytes = readFileSync(jsonFile)
     const downloadedSha = createHash('sha256').update(jsonBytes).digest('hex')
     assert(downloadedSha === EXPECTED_SHA256,
@@ -409,7 +457,15 @@ async function main() {
       'audit dialog closed'
     )
 
-    summary.tier1 = { foldCheck, shuffleText, verifiedSha: downloadedSha, passed: true }
+    summary.tier1 = {
+      foldCheck,
+      shuffleText,
+      verifiedSha: downloadedSha,
+      v3Verdict,
+      v3EvmMetric,
+      tamperChip,
+      passed: true,
+    }
 
     // =========================================================================
     // TIER 2 (MESO): Rapid mode transitions, OpenFour 6-module ABI, Cap-Breach + Reset
@@ -440,6 +496,23 @@ async function main() {
       hookText.includes('BlindCurveHook.sol Reference ABI') && hookText.includes('CustomData'),
       `OpenFour ABI panel failed: ${hookText}`
     )
+    assert(!hookText.toLowerCase().includes('uncompiled'), `Contradictory uncompiled copy in OpenFour panel: ${hookText}`)
+
+    // A3 OpenFour Public Aggregate Total Receipt live browser Schnorr verification
+    await waitForCondition(
+      cdp,
+      `!!document.querySelector('[data-testid="v3-verify-total-btn"]')`,
+      8000,
+      'v3 total receipt button'
+    )
+    await cdp.eval(`document.querySelector('[data-testid="v3-verify-total-btn"]').click()`)
+    const totalBadge = await waitForCondition(
+      cdp,
+      `document.querySelector('[data-testid="v3-total-badge"]')?.textContent`,
+      8000,
+      'v3 total verified badge'
+    )
+    assert(totalBadge.includes('Schnorr Total Verified in Browser'), `Unexpected A3 badge: ${totalBadge}`)
 
     // Cap-breach test on Meme mode (0.80 BNB > 0.50 BNB cap -> clipped)
     await cdp.eval(`document.querySelector('[data-testid="cap-breach-btn"]').click()`)
@@ -452,10 +525,12 @@ async function main() {
     assert(breachResult.includes('Cap Clipped to Limit') && breachResult.includes('0.500 / 0.300 BNB'),
       `Cap breach clipping unexpected: ${breachResult}`)
 
-    // Expand Threat Model disclosure
+    // Expand Threat Model disclosure & scroll v3 Total Receipt into view
     await cdp.eval(`document.querySelector('[data-testid="scope-disclosure"] summary').click()`)
-    await sleep(120)
+    await cdp.eval(`document.querySelector('[data-testid="openfour-hook-panel"]').scrollIntoView({ block: 'center' })`)
+    await sleep(140)
     summary.screenshots.push(await cdp.screenshot('03-desktop-1440-meme-openfour.png'))
+    await cdp.eval(`window.scrollTo(0, 0)`)
 
     // Reset bid and collapse disclosure
     await cdp.eval(`document.querySelector('[data-testid="reset-bid-btn"]').click()`)
@@ -527,6 +602,9 @@ async function main() {
 
     console.log(JSON.stringify(summary, null, 2))
     console.log('ALL_3_TIERS_PASS')
+  } catch (err) {
+    runError = err
+    throw err
   } finally {
     try {
       await Promise.race([cdp.send('Browser.close'), sleep(400)])
@@ -546,29 +624,34 @@ async function main() {
       proc.once('exit', () => res(true))
       setTimeout(() => res(false), 1200)
     })
-    if (!(await exited)) {
-      if (process.platform === 'win32' && proc.pid) {
-        try {
-          execFileSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { stdio: 'ignore' })
-        } catch {
-          // Process may have already exited
-        }
-      } else {
-        proc.kill('SIGKILL')
-      }
-      await sleep(400)
-    }
-
-    for (let attempt = 0; attempt < 12; attempt++) {
+    if (process.platform === 'win32' && proc.pid) {
       try {
-        rmSync(USER_DATA_DIR, { recursive: true, force: true })
-        if (!existsSync(USER_DATA_DIR)) break
+        execFileSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { stdio: 'ignore' })
       } catch {
-        // Wait for Windows file handles to release
+        // Parent process may have already exited
       }
+      await sleep(500)
+    } else if (!(await exited)) {
+      proc.kill('SIGKILL')
       await sleep(300)
     }
-    if (existsSync(USER_DATA_DIR)) {
+
+    for (let attempt = 0; attempt < 15; attempt++) {
+      try {
+        rmSync(USER_DATA_DIR, { recursive: true, force: true, maxRetries: 3, retryDelay: 150 })
+      } catch {
+        if (process.platform === 'win32') {
+          try {
+            execFileSync('cmd', ['/c', 'rd', '/s', '/q', USER_DATA_DIR], { stdio: 'ignore' })
+          } catch {
+            // Wait for Windows file handles to release
+          }
+        }
+      }
+      if (!existsSync(USER_DATA_DIR)) break
+      await sleep(300)
+    }
+    if (existsSync(USER_DATA_DIR) && !runError) {
       throw new Error(`Failed to clean up temp Chrome profile directory: ${USER_DATA_DIR}`)
     }
   }

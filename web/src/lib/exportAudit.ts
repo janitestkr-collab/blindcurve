@@ -59,8 +59,9 @@ export function buildAuditMarkdown(
     '',
     '## Honest Simulation Disclosure',
     '',
-    'This report is generated from deterministic offline synthetic fixtures on BSC Chain ID 56.',
-    'There is no live mainnet RPC, gas accounting, fee extraction, official OpenFour deployment, or production key custody claimed.',
+    'This report is generated from deterministic offline synthetic fixtures on BSC Chain ID 56 (v1 clearing proof).',
+    'Companion local solc 0.8.30 (Cancun, optimizer 200) EVM artifacts (v2 evm_zk_proof.json and v3 admission_v3.json / receipt_v3.json) execute locally on EthereumJS EVM with warm precompiles and zero live RPC.',
+    'There is no live mainnet RPC, gas/fee settlement, official OpenFour Hub deployment, or production key custody claimed.',
     '',
   ].join('\n')
 }

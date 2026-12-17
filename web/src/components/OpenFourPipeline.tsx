@@ -1,7 +1,16 @@
 import { useState } from 'react'
-import { copyTextHonest } from '../lib/exportAudit'
-import type { ValidatedClearingProof, ValidatedScenario } from '../lib/ssot'
-import { ChevronRightIcon, CopyIcon } from './Icons'
+import { copyTextHonest, triggerFileDownload } from '../lib/exportAudit'
+import {
+  formatTokenMillions,
+  formatWeiToBnb,
+  type ValidatedClearingProof,
+  type ValidatedScenario,
+} from '../lib/ssot'
+import {
+  verifyTotalReceiptInBrowser,
+  type VerifiedV3EvidenceState,
+} from '../lib/v3Evidence'
+import { AlertIcon, ChevronRightIcon, CopyIcon, DownloadIcon, ShieldCheckIcon } from './Icons'
 
 export type ModuleKey = 'token' | 'vault' | 'curve' | 'trade' | 'migration' | 'customData'
 
@@ -11,6 +20,7 @@ interface OpenFourPipelineProps {
   selectedModule: ModuleKey
   onSelectModule: (key: ModuleKey) => void
   showHookPanel: boolean
+  v3Evidence?: VerifiedV3EvidenceState
 }
 
 const MODULE_ORDER: readonly { key: ModuleKey; label: string; syntheticAddress: string }[] = [
@@ -31,8 +41,23 @@ export function OpenFourPipeline({
   selectedModule,
   onSelectModule,
   showHookPanel,
+  v3Evidence,
 }: OpenFourPipelineProps) {
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle')
+  const [trackedMode, setTrackedMode] = useState(scenario.mode)
+  const [totalCheck, setTotalCheck] = useState<{
+    ok: boolean
+    ms: number
+    checkedAdmissions: number
+    reason?: string
+  } | null>(null)
+  const [receiptExportNote, setReceiptExportNote] = useState<string | null>(null)
+
+  if (trackedMode !== scenario.mode) {
+    setTrackedMode(scenario.mode)
+    setTotalCheck(null)
+    setReceiptExportNote(null)
+  }
 
   const activeMeta =
     MODULE_ORDER.find((m) => m.key === selectedModule) ?? MODULE_ORDER[2]
@@ -40,10 +65,48 @@ export function OpenFourPipeline({
   // Replace middle-dot separator with clean colon phrasing for Hallmark Gate 63 compliance
   const cleanDescription = rawDescription.replace(/\s*•\s*/g, ': ')
 
+  const v3Scenario =
+    v3Evidence?.status === 'verified' && v3Evidence.receiptDoc
+      ? v3Evidence.receiptDoc.scenarios[scenario.mode]
+      : null
+
+  const moduleRoleEvidence: Record<ModuleKey, string> = {
+    token: `Delivers ${formatTokenMillions(scenario.receipt.tokensOut, 3)} tokens (${scenario.receipt.tokensOut.toString()} atoms, 0 atom residual).`,
+    vault: `Escrow conservation: ${formatWeiToBnb(scenario.blindBatch.escrowWei, 3)} BNB = ${formatWeiToBnb(scenario.receipt.collectedWei, 3)} collected + ${formatWeiToBnb(scenario.blindBatch.returnedWei, 3)} returned + ${formatWeiToBnb(scenario.blindBatch.forfeitedWei, 3)} forfeited (v3-capped removes ${v3Scenario ? formatWeiToBnb(BigInt(v3Scenario.overCapExcessRemovedWei), 3) : '0.000'} BNB over-cap excess before admission).`,
+    curve: `Single constant-product quote T = floor(y*B / (x+B)) with pool-favoring rounding surplus ${scenario.blindBatch.curveRounding.toString()} wei-atoms.`,
+    trade: `Single atomic batch receipt (B = ${formatWeiToBnb(scenario.receipt.collectedWei, 3)} BNB, T = ${formatTokenMillions(scenario.receipt.tokensOut, 3)} tokens) replacing 51 sequential block-zero swaps.`,
+    migration: `Boundary check: raised + B (${formatWeiToBnb(scenario.blindBatch.finalPoolBeforeExit.raised, 3)} BNB) vs threshold (${formatWeiToBnb(scenario.initialPool.threshold, 3)} BNB), migrate = ${String(scenario.receipt.migrate)}.`,
+    customData: v3Scenario
+      ? `Binds v3 policy digest P (${v3Scenario.pinned.policyHash.slice(0, 12)}…), frozen ticket root R (${v3Scenario.pinned.ticketRoot.slice(0, 12)}…), settlementRoot, and BlindCurveTotalV3 aggregate receipt (n=${v3Scenario.pinned.ticketCount}).`
+      : `Binds eligibilityRoot (${scenario.receipt.eligibilityRoot.slice(0, 12)}…) and settlementRoot (${scenario.receipt.settlementRoot.slice(0, 12)}…) into preview routeDigest.`,
+  }
+
   const handleCopyCalldata = async () => {
     const ok = await copyTextHonest(scenario.syntheticHook.data)
     setCopyState(ok ? 'copied' : 'failed')
     setTimeout(() => setCopyState('idle'), 2400)
+  }
+
+  const handleVerifyTotalReceipt = () => {
+    if (!v3Evidence || v3Evidence.status !== 'verified' || !v3Evidence.receiptDoc) return
+    const res = verifyTotalReceiptInBrowser(v3Evidence.receiptDoc, scenario.mode, false)
+    setTotalCheck({
+      ok: res.ok,
+      ms: res.ms,
+      checkedAdmissions: res.checkedAdmissions,
+      reason: res.reason,
+    })
+  }
+
+  const handleExportReceiptV3 = () => {
+    if (!v3Evidence || v3Evidence.status !== 'verified' || !v3Evidence.receiptRaw) return
+    const filename = 'receipt_v3.json'
+    const ok = triggerFileDownload(filename, v3Evidence.receiptRaw, 'application/json;charset=utf-8')
+    setReceiptExportNote(
+      ok
+        ? `Prepared download: ${filename}. Verify offline: node core/verification/receiptV3.mjs verify`
+        : 'Browser file download is unavailable in this environment.'
+    )
   }
 
   return (
@@ -75,7 +138,7 @@ export function OpenFourPipeline({
         >
           <div className="hook-panel-head">
             <h3 id="hook-panel-title" className="hook-panel-title">
-              BlindCurveHook.sol Reference ABI ({activeMeta.label})
+              BlindCurveHook.sol Reference ABI &amp; v3 Total Receipt ({activeMeta.label})
             </h3>
             <button
               type="button"
@@ -95,6 +158,9 @@ export function OpenFourPipeline({
           </div>
 
           <p className="hook-desc">{cleanDescription}</p>
+          <p className="hook-module-evidence" data-testid="hook-module-evidence">
+            {moduleRoleEvidence[selectedModule]}
+          </p>
 
           <div className="hook-grid">
             <div className="hook-kv">
@@ -102,11 +168,11 @@ export function OpenFourPipeline({
               <code className="hook-code">{activeMeta.syntheticAddress}</code>
             </div>
             <div className="hook-kv">
-              <span className="hook-key">Static-tuple routeDigest</span>
+              <span className="hook-key">v1 Static-tuple routeDigest (preview 0xebad61de)</span>
               <code className="hook-code">{scenario.syntheticHook.routeDigest}</code>
             </div>
             <div className="hook-kv">
-              <span className="hook-key">Solidity preview signature</span>
+              <span className="hook-key">Solidity preview signature (unchanged ABI)</span>
               <code className="hook-code">{PREVIEW_SIGNATURE}</code>
             </div>
             <div className="hook-kv">
@@ -117,9 +183,90 @@ export function OpenFourPipeline({
             </div>
           </div>
 
+          {v3Scenario && (
+            <div className="total-receipt-well" data-testid="v3-total-receipt-panel">
+              <div className="bid-result-row">
+                <div className="total-receipt-head">
+                  <strong>OpenFour v3 Public Aggregate Total Receipt (BlindCurveTotalV3.sol)</strong>
+                  <span
+                    className={`status-chip ${
+                      v3Scenario.fullFill && (!totalCheck || totalCheck.ok)
+                        ? 'status-chip-verified'
+                        : 'status-chip-error'
+                    }`}
+                    data-testid="v3-total-badge"
+                  >
+                    {v3Scenario.fullFill && (!totalCheck || totalCheck.ok) ? (
+                      <ShieldCheckIcon />
+                    ) : (
+                      <AlertIcon />
+                    )}
+                    <span>
+                      {!v3Scenario.fullFill
+                        ? 'Total Proof Inapplicable (Partial Fill)'
+                        : totalCheck
+                          ? totalCheck.ok
+                            ? `Schnorr Total Verified in Browser (${totalCheck.ms} ms)`
+                            : `Verification Failed: ${totalCheck.reason}`
+                          : `100% Full-Fill Receipt Locked (n=${v3Scenario.pinned.ticketCount})`}
+                    </span>
+                  </span>
+                </div>
+
+                <div className="verifier-result-actions">
+                  <button
+                    type="button"
+                    className="subtle-action-btn"
+                    onClick={handleVerifyTotalReceipt}
+                    data-testid="v3-verify-total-btn"
+                  >
+                    Verify Total Proof
+                  </button>
+                  <button
+                    type="button"
+                    className="subtle-action-btn"
+                    onClick={handleExportReceiptV3}
+                    data-testid="v3-export-receipt-btn"
+                  >
+                    <DownloadIcon />
+                    <span>Export Receipt V3</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="hook-grid">
+                <div className="hook-kv">
+                  <span className="hook-key">v3 Policy digest P / Ticket root R</span>
+                  <code className="hook-code">
+                    P: {v3Scenario.pinned.policyHash.slice(0, 14)}… | R: {v3Scenario.pinned.ticketRoot.slice(0, 14)}…
+                  </code>
+                </div>
+                <div className="hook-kv">
+                  <span className="hook-key">v3-capped routeDigest (distinct from v1)</span>
+                  <code className="hook-code">{v3Scenario.routeDigest}</code>
+                </div>
+                <div className="hook-kv">
+                  <span className="hook-key">Local EVM Gas (51 admissions avg / verifyTotal)</span>
+                  <code className="hook-code">
+                    {v3Scenario.evmMetrics.avgAdmissionGas.toLocaleString()} gas / {v3Scenario.evmMetrics.verifyTotalGas.toLocaleString()} gas
+                  </code>
+                </div>
+                <div className="hook-kv">
+                  <span className="hook-key">Independent Offline CLI Replay</span>
+                  <code className="hook-code">node core/verification/receiptV3.mjs verify</code>
+                </div>
+              </div>
+
+              <p className="verifier-export-note">
+                {receiptExportNote ??
+                  'Proves sum(C_i) - B*G = s*H only when all frozen tickets open and fill 100% (3 <= n <= 64, 0 refunds, 0 forfeits). Does not prove individual price satisfaction, transfers, or off-roster omission.'}
+              </p>
+            </div>
+          )}
+
           <div className="hook-foot">
             <span>
-              Reference Solidity interface only (uncompiled local static-tuple preview, zero live Hub custody or mainnet deployment).
+              Proposed local OpenFour adapter compiled with solc 0.8.30 (Cancun, 200 runs) and verified on local EthereumJS EVM. Official OpenFour Hub ABI, selectors, fees, and deployment addresses are unverified.
             </span>
           </div>
         </section>

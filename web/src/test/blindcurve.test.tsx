@@ -29,6 +29,14 @@ import {
   parseBnbInputToWei,
   validateClearingProof,
 } from '../lib/ssot'
+import {
+  buildInteractiveV3Policy,
+  loadAndVerifyV3Evidence,
+  parseV3DecimalBnbToWei,
+  verifyTotalReceiptInBrowser,
+  V3_DEFAULT_MAX_PRICE_WEI,
+} from '../lib/v3Evidence'
+import { handleWorkerRequest } from '../workers/admission.worker'
 
 afterEach(() => {
   cleanup()
@@ -697,5 +705,197 @@ describe('BlindCurve SSOT, Crypto, Math & Audit Hygiene', () => {
     // MEME default 0.35 BNB: exact core Hamilton apportionment is +1 atom over simple floor
     const memeDefault = simulateSealedBid(meme, 350000000000000000n, keccakLabel('test-salt'))
     expect(memeDefault.userTokenAtoms).toBe(7366560026940562384239771n)
+  })
+
+  it('24. [A2] builds distinct 3-wallet v3 policies and rejects off-lot or over-cap decimal strings without clipping', () => {
+    const stockStd = buildInteractiveV3Policy('4STOCK', 'standard')
+    const stockRes = buildInteractiveV3Policy('4STOCK', 'restricted')
+    const memeStd = buildInteractiveV3Policy('MEME', 'standard')
+
+    expect(stockStd.policyHash).not.toBe(stockRes.policyHash)
+    expect(stockStd.policyHash).not.toBe(memeStd.policyHash)
+    expect(stockStd.policy.root).not.toBe(stockRes.policy.root)
+    expect(stockStd.policy.root).not.toBe(memeStd.policy.root)
+
+    // Strict decimal parser: valid multiple of 0.001 BNB passes, off-lot & over-cap fail without clipping
+    expect(parseV3DecimalBnbToWei('0.15', stockStd.walletCapWei).ok).toBe(true)
+    expect(parseV3DecimalBnbToWei('0.1501', stockStd.walletCapWei).ok).toBe(false)
+    const overRestricted = parseV3DecimalBnbToWei('0.15', stockRes.walletCapWei)
+    expect(overRestricted.ok).toBe(false)
+    if (!overRestricted.ok) {
+      expect(overRestricted.error).toContain('Over cap')
+      expect(overRestricted.error).toContain('without clipping')
+    }
+  })
+
+  it('25. [A2] generates distinct CSPRNG bidIds for identical input, exports zero private fields, and rejects 1-bit flip on TS + EVM', async () => {
+    const bundle = buildInteractiveV3Policy('4STOCK', 'standard')
+    const req = {
+      type: 'proveAndVerify' as const,
+      requestId: 1,
+      policy: bundle.serializedPolicy,
+      member: {
+        bidder: bundle.judgeWallet,
+        capWei: bundle.walletCapWei.toString(),
+        path: bundle.judgePath,
+      },
+      amountWei: '150000000000000000',
+      maxPriceWei: V3_DEFAULT_MAX_PRICE_WEI.toString(),
+    }
+
+    const r1 = await handleWorkerRequest(req)
+    const r2 = await handleWorkerRequest({ ...req, requestId: 2 })
+    expect(r1.type).toBe('proveAndVerifyResult')
+    expect(r2.type).toBe('proveAndVerifyResult')
+    if (r1.type !== 'proveAndVerifyResult' || r2.type !== 'proveAndVerifyResult') return
+
+    // Fresh CSPRNG produces distinct bidId I for identical input
+    expect(r1.publicDoc.bidId).not.toBe(r2.publicDoc.bidId)
+    expect(r1.verification.ok).toBe(true)
+    expect(r1.verification.tsValid).toBe(true)
+    expect(r1.verification.evmStatus).toBe('verified')
+    expect(r1.verification.evmValid).toBe(true)
+    expect(r1.verification.evmGas).toBeGreaterThan(0)
+    expect(r1.verification.selectorMatches).toBe(true)
+    expect(r1.verification.calldataMatchesReencode).toBe(true)
+
+    // Public export JSON contains ZERO private fields
+    const exported = JSON.parse(r1.exportJson) as Record<string, unknown>
+    for (const forbidden of ['salt', 'blind', 'amountWei', 'maxPriceWei', 'opening', 'fills']) {
+      expect(Object.prototype.hasOwnProperty.call(exported, forbidden)).toBe(false)
+    }
+
+    // 1-bit flip on proof[0].z0 is rejected by BOTH TS and EVM
+    const tampered = await handleWorkerRequest({
+      type: 'verifyTampered',
+      requestId: 3,
+      publicDoc: r1.publicDoc,
+    })
+    expect(tampered.type).toBe('tamperResult')
+    if (tampered.type !== 'tamperResult') return
+    expect(tampered.verification.ok).toBe(false)
+    expect(tampered.verification.tsValid).toBe(false)
+    expect(tampered.verification.evmValid).toBe(false)
+    expect(tampered.verification.evmStatus).toBe('rejected')
+  }, 20000)
+
+  it('26. [A2] BidVerifier UI runs prove -> 1-bit tamper rejection and clears stale proof immediately on tier or input change', async () => {
+    render(<App />)
+    await waitFor(() => {
+      expect(screen.getByTestId('clearing-status-chip')).toHaveTextContent('Verified Replay')
+    })
+
+    fireEvent.click(screen.getByTestId('v3-prove-btn'))
+    await waitFor(
+      () => {
+        expect(screen.getByTestId('v3-verdict-chip')).toHaveTextContent('TS + Browser EVM Verified')
+      },
+      { timeout: 15000 }
+    )
+    expect(screen.getByTestId('v3-evm-metric')).toHaveTextContent('gas')
+
+    fireEvent.click(screen.getByTestId('v3-tamper-btn'))
+    await waitFor(
+      () => {
+        expect(screen.getByTestId('v3-tamper-chip')).toHaveTextContent('1-Bit Tamper Rejected')
+      },
+      { timeout: 15000 }
+    )
+    expect(screen.getByTestId('v3-tamper-chip')).toHaveTextContent('TS: false, EVM: false')
+
+    // Switching to Restricted 0.12 BNB tier clears stale proof/tamper immediately
+    fireEvent.click(screen.getByTestId('v3-tier-restricted'))
+    expect(screen.queryByTestId('v3-proof-result')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('v3-tamper-result')).not.toBeInTheDocument()
+
+    // Submitting 0.15 BNB against 0.12 BNB restricted tier rejects without clipping
+    fireEvent.click(screen.getByTestId('v3-prove-btn'))
+    expect(screen.getByTestId('v3-helper-slot')).toHaveTextContent('Over cap')
+  }, 30000)
+
+  it('27. [A3] verifies receipt_v3.json SHA-256, recomputes Schnorr total proof for both modes, and rejects tampered total or partial fill', async () => {
+    const ev = await loadAndVerifyV3Evidence()
+    expect(ev.status).toBe('verified')
+    expect(ev.receiptDoc).not.toBeNull()
+    if (!ev.receiptDoc) return
+
+    for (const mode of ['4STOCK', 'MEME'] as const) {
+      const check = verifyTotalReceiptInBrowser(ev.receiptDoc, mode, false)
+      expect(check.ok).toBe(true)
+      expect(check.routeDigest).toBe(ev.receiptDoc.scenarios[mode].routeDigest)
+    }
+
+    // Mutated B + 1 wei MUST fail semantic verification even without changing SHA
+    const tamperedDoc = structuredClone(ev.receiptDoc)
+    tamperedDoc.scenarios['4STOCK'].batch.collectedWei = (
+      BigInt(tamperedDoc.scenarios['4STOCK'].batch.collectedWei) + 1n
+    ).toString()
+    expect(verifyTotalReceiptInBrowser(tamperedDoc, '4STOCK', false).ok).toBe(false)
+
+    // Non-full-fill batch MUST mark total proof inapplicable
+    const partialDoc = structuredClone(ev.receiptDoc)
+    partialDoc.scenarios['4STOCK'].fullFill = false
+    const partialCheck = verifyTotalReceiptInBrowser(partialDoc, '4STOCK', false)
+    expect(partialCheck.ok).toBe(false)
+    expect(partialCheck.reason).toContain('inapplicable')
+  })
+
+  it('28. [A3] removes uncompiled Solidity contradiction, displays v1/v2/v3 table in Audit dialog, and recomputes Schnorr total in OpenFour panel', async () => {
+    render(<App />)
+    await waitFor(() => {
+      expect(screen.getByTestId('clearing-status-chip')).toHaveTextContent('Verified Replay')
+    })
+
+    // Ensure contradictory "uncompiled" phrasing is completely gone
+    expect(document.body.textContent).not.toContain('uncompiled local')
+    expect(document.body.textContent).not.toContain('uncompiled reference')
+
+    // Open OpenFour tab -> v3 Total Receipt panel is visible once v3Evidence loads
+    fireEvent.click(screen.getByRole('tab', { name: 'OpenFour 6-Module' }))
+    await waitFor(() => {
+      expect(screen.getByTestId('v3-total-receipt-panel')).toBeInTheDocument()
+    })
+    fireEvent.click(screen.getByTestId('v3-verify-total-btn'))
+    expect(screen.getByTestId('v3-total-badge')).toHaveTextContent('Schnorr Total Verified in Browser')
+
+    // Open Audit dialog -> v1/v2/v3 separated evidence table + scope assumptions visible
+    fireEvent.click(screen.getByTestId('open-audit-btn'))
+    const tiersTable = screen.getByTestId('evidence-tiers-table')
+    expect(tiersTable).toHaveTextContent('v1 Replay')
+    expect(tiersTable).toHaveTextContent('v2 EVM+ZK')
+    expect(tiersTable).toHaveTextContent('v3 Unified')
+    expect(screen.getByTestId('audit-scope-limits')).toHaveTextContent('unaudited experimental cryptography')
+  })
+
+  it('29. [A2] fails closed when crypto.getRandomValues is unavailable', async () => {
+    const bundle = buildInteractiveV3Policy('4STOCK', 'standard')
+    const origCrypto = globalThis.crypto
+    Object.defineProperty(globalThis, 'crypto', {
+      configurable: true,
+      value: {},
+    })
+    try {
+      const resp = await handleWorkerRequest({
+        type: 'proveAndVerify',
+        requestId: 99,
+        policy: bundle.serializedPolicy,
+        member: {
+          bidder: bundle.judgeWallet,
+          capWei: bundle.walletCapWei.toString(),
+          path: bundle.judgePath,
+        },
+        amountWei: '150000000000000000',
+        maxPriceWei: V3_DEFAULT_MAX_PRICE_WEI.toString(),
+      })
+      expect(resp.type).toBe('error')
+      if (resp.type === 'error') {
+        expect(resp.error).toContain('CSPRNG')
+      }
+    } finally {
+      Object.defineProperty(globalThis, 'crypto', {
+        configurable: true,
+        value: origCrypto,
+      })
+    }
   })
 })

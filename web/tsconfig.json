@@ -2,7 +2,7 @@
   "compilerOptions": {
     "target": "ES2022",
     "useDefineForClassFields": true,
-    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "lib": ["ES2022", "DOM", "DOM.Iterable", "WebWorker"],
     "module": "ESNext",
     "skipLibCheck": true,
     "moduleResolution": "bundler",
@@ -14,7 +14,18 @@
     "strict": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
-    "noFallthroughCasesInSwitch": true
+    "noFallthroughCasesInSwitch": true,
+    "baseUrl": ".",
+    "paths": {
+      "@blindcurve/bidV3": ["../core/verification/bidV3.ts"],
+      "@blindcurve/totalV3": ["../core/verification/totalV3.ts"],
+      "@noble/curves/*": ["../core/node_modules/@noble/curves/*"],
+      "@noble/hashes/*": ["../core/node_modules/@noble/hashes/*"],
+      "viem": ["../core/node_modules/viem"],
+      "@ethereumjs/evm": ["../core/node_modules/@ethereumjs/evm"],
+      "@ethereumjs/common": ["../core/node_modules/@ethereumjs/common"],
+      "@ethereumjs/util": ["../core/node_modules/@ethereumjs/util"]
+    }
   },
   "include": ["src", "vite.config.ts", "vitest.config.ts"]
 }

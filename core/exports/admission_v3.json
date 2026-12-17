@@ -1,0 +1,611 @@
+{
+  "version": "BlindCurve/AdmissionV3/1",
+  "contract": "BlindCurveAdmissionV3",
+  "chainId": "56",
+  "synthetic": true,
+  "parentSha256": {
+    "clearingProof": "6d66f3c4d87df633623244621c8ef38547f45e992372060fb19d7a1f612841b9",
+    "evmZkProof": "007a3d807d0a84960d151ebd14590ce83885e694c86ad14756e55f76b2a71b58"
+  },
+  "compiler": {
+    "version": "0.8.30+commit.73712a01.Emscripten.clang",
+    "evmVersion": "cancun",
+    "optimizer": {
+      "enabled": true,
+      "runs": 200
+    },
+    "diagnostics": 0
+  },
+  "execution": "EthereumJS Cancun runtime gas only, chain ID 56, warm ECADD/ECMUL, no RPC",
+  "verifyBidSelector": "0xfd64b119",
+  "initSha256": "4b10787877f01403c90c439169a9b031701e303c45c079b35720b7d143544a08",
+  "runtimeSha256": "f0d4648c972d86750dd09c5a93fa1b4744f1fbeee93eb658c97a8efe8719d198",
+  "initBytes": 5477,
+  "runtimeBytes": 5449,
+  "runtimeBytecode": "0x608060405234801561000f575f5ffd5b5060043610610085575f3560e01c8063b774825211610058578063b7748252146100ed578063f175936a14610100578063f38e4dce14610113578063fd64b11914610126575f5ffd5b806303f4eff2146100895780632bdd62a8146100b15780632e4aa802146100d257806385e1f4d0146100e5575b5f5ffd5b61009c610097366004611071565b610139565b60405190151581526020015b60405180910390f35b6100c46100bf366004611102565b610308565b6040519081526020016100a8565b6100c46100e0366004611135565b6103bc565b6100c4603881565b6100c46100fb366004611150565b6104f0565b6100c461010e36600461116a565b6105f5565b61009c6101213660046111ea565b6106ba565b61009c61013436600461125f565b61076a565b5f610143896109c7565b61014e57505f6102fb565b896101588a6103bc565b141580610166575087358a14155b1561017257505f6102fb565b5f61018360408a0160208b01611330565b6001600160a01b031614806101af57506101ad6101a8368a90038a0160608b0161137e565b610a57565b155b156101bb57505f6102fb565b866101c5896104f0565b146101d157505f6102fb565b8315806101dc575081155b806101f457505f5160206114f45f395f51905f528210155b806101ff5750858514155b1561020b57505f6102fb565b5f896060013589604001351061022557896060013561022b565b88604001355b905085158061023957508086115b8061024b575067ffffffffffffffff86115b80610262575061025f60808b0135876113c3565b15155b15610270575f9150506102fb565b60a08901356102908c61028960408d0160208e01611330565b88886105f5565b1461029e575f9150506102fb565b5f6102d86102c2604051806040016040528060018152602001600281525089610b03565b6102d36102cd610bf9565b87610b03565b610c5f565b805190915060608b01351480156102f65750602081015160808b0135145b925050505b9998505050505050505050565b5f6001600160a01b0383166103535760405162461bcd60e51b815260206004820152600c60248201526b7a65726f206164647265737360a01b60448201526064015b60405180910390fd5b604080517f6225285056ad7112c64aba13e38d1f53aa908a7adf7039ce173ee81c7c15903160208201529081018590526001600160a01b03841660608201526080810183905260a0016040516020818303038152906040528051906020012090505b9392505050565b5f6103c6826109c7565b6104035760405162461bcd60e51b815260206004820152600e60248201526d696e76616c696420706f6c69637960901b604482015260640161034a565b7fabf804d79fbd69ad1b65e7e80126489192d23d7eadbb05e6abeab029354ab3276038835f013584602001358560400135866060013587608001358860a001358960c001358a60e001358b61010001358c61012001358d61014001356040516020016104d39d9c9b9a999897969594939291909c8d5260208d019b909b5260408c019990995260608b019790975260808a019590955260a089019390935260c088019190915260e08701526101008601526101208501526101408401526101608301526101808201526101a00190565b604051602081830303815290604052805190602001209050919050565b5f806105026040840160208501611330565b6001600160a01b03161415801561052957506105296101a83684900384016060850161137e565b6105695760405162461bcd60e51b81526020600482015260116024820152701a5b9d985b1a59081cdd185d195b595b9d607a1b604482015260640161034a565b7fcccde1e3d07b94043426a8100b490651dee86145228bae581b757287f5be9fff823561059c6040850160208601611330565b604080516020810194909452838101929092526001600160a01b0316606080840191909152908401356080808401919091529084013560a0808401919091529084013560c083015283013560e0820152610100016104d3565b5f6001600160a01b0384161580159061060d57505f83115b6106495760405162461bcd60e51b815260206004820152600d60248201526c1a5b9d985b1a59081b1a5b5a5d609a1b604482015260640161034a565b604080517f6fd0ab84457cea284e8b6a0e2d6cd50864827625d70d93622f5db195e5139b8760208201529081018690526001600160a01b03851660608201526080810184905260a0810183905260c0016040516020818303038152906040528051906020012090505b949350505050565b5f6001600160a01b03851615806106cf575083155b156106db57505f61075f565b604080517f61792611017f9746008c4beeca6336274ca4874384459325562854486740d316602082015260389181019190915260608101889052608081018790526001600160a01b03861660a082015260c081018590525f9060e00160405160208183030381529060405280519060200120905061075b89828686610d30565b9150505b979650505050505050565b5f610774876109c7565b61077f57505f61075f565b5f610789886103bc565b9050888114158061079b575086358914155b156107a9575f91505061075f565b6107d98860400135895f01358a602001358a60200160208101906107cd9190611330565b8b604001358b8b6106ba565b6107e6575f91505061075f565b6107fb6101a836899003890160608a0161137e565b610808575f91505061075f565b5f8860600135886040013510610822578860600135610828565b87604001355b905080158061083e575067ffffffffffffffff81115b8061084c5750808960800135115b1561085b575f9250505061075f565b5f61086a60808b0135836113ea565b90506001805b8261087c8360026113fd565b101561089f5761088d6002836113fd565b915061089881611414565b9050610870565b8681146108b3575f9550505050505061075f565b5f6108bd8c6104f0565b90505f6108e460405180604001604052806001815260200160028152508f60800135610b03565b90505f5b83811015610998575f8f6080013585836001610904919061142c565b14610912576001831b61091c565b61091c878961143f565b61092691906113fd565b905061094b8483838f8f8781811061094057610940611452565b905060c00201610dde565b610960575f995050505050505050505061075f565b61098d838d8d8581811061097657610976611452565b6102d39260c090910201368190038101915061137e565b9250506001016108e8565b50805160608e01351480156109b45750602081015160808e0135145b9f9e505050505050505050505050505050565b5f813515806109d857506040820135155b806109e65750610140820135155b806109f357506060820135155b80610a0057506080820135155b80610a0d575060a0820135155b80610a1a575060e0820135155b80610a2e57508161010001358260c0013511155b80610a43575081610120013582610100013510155b15610a4f57505f919050565b506001919050565b5f5f5160206114d45f395f51905f52825f0151101580610a8857505f5160206114d45f395f51905f52826020015110155b80610a9f57508151158015610a9f57506020820151155b15610aab57505f919050565b5f5f5160206114d45f395f51905f526020840151800990505f5f5160206114d45f395f51905f5260035f5160206114d45f395f51905f5286515f5160206114d45f395f51905f52885180090908919091149392505050565b6040805180820182525f808252602080830182905283518651818301529086015193810193909352606083018490529091819060079060800160408051601f1981840301815290829052610b5691611466565b5f60405180830381855afa9150503d805f8114610b8e576040519150601f19603f3d011682016040523d82523d5f602084013e610b93565b606091505b5091509150818015610ba6575080516040145b610bda5760405162461bcd60e51b81526020600482015260056024820152641150d3555360da1b604482015260640161034a565b80806020019051810190610bee919061147c565b925050505b92915050565b6040805180820182525f80825260209182015281518083019092527f1891d57786cb5a0fc2860cf3bc1cce279c055983fb7b200cae2c4eff9d7c25ca82527f1de3af2b0dbfa4b5e75be40022f3c46f890a2f6a1e518e7b651a1e2ca8c09a9a9082015290565b604080518082019091525f80825260208201525f5f60066001600160a01b03168585604051602001610c929291906114ad565b60408051601f1981840301815290829052610cac91611466565b5f60405180830381855afa9150503d805f8114610ce4576040519150601f19603f3d011682016040523d82523d5f602084013e610ce9565b606091505b5091509150818015610cfc575080516040145b610bda5760405162461bcd60e51b81526020600482015260056024820152641150d0511160da1b604482015260640161034a565b5f610100821115610d4257505f6106b2565b5f5b82811015610dd4575f848483818110610d5f57610d5f611452565b905060200201359050808610610d9e57604080516020810183905290810187905260600160405160208183030381529060405280519060200120610dc9565b6040805160208101889052908101829052606001604051602081830303815290604052805190602001205b955050600101610d44565b5050509114919050565b5f5f5160206114f45f395f51905f528260400135101580610e1057505f5160206114f45f395f51905f52826080013510155b80610e2c57505f5160206114f45f395f51905f52826060013510155b80610e4857505f5160206114f45f395f51905f528260a0013510155b80610e625750610e606101a83684900384018461137e565b155b15610e6e57505f6106b2565b5f8315610ec357610ebe610e873685900385018561137e565b6102d360405180604001604052806001815260200160025f5160206114d45f395f51905f52610eb6919061143f565b905287610b03565b610ed2565b610ed23684900384018461137e565b90505f610ef6610ee73686900386018661137e565b85604001358660600135610fe8565b90505f610f0c8386608001358760a00135610fe8565b8251602084810151835182850151604080517fc49c00967d8ac70cd0b3ca528e81269e5cb4c894891aebdc15f71c71e2d0eacc818701529081018f9052606081018e9052608081018d90528b3560a0820152938b013560c085015260e08401949094526101008301919091526101208201526101408101919091529091505f906101600160408051601f1981840301815291905280516020909101209050610fc15f5160206114f45f395f51905f52826113c3565b5f5160206114f45f395f51905f528760800135886040013508149998505050505050505050565b604080518082019091525f80825260208201525f61100d611007610bf9565b84610b03565b9050835f0361101d5790506103b5565b611041816102d38761103c885f5160206114f45f395f51905f5261143f565b610b03565b95945050505050565b5f610160828403121561105b575f5ffd5b50919050565b5f60c0828403121561105b575f5ffd5b5f5f5f5f5f5f5f5f5f6103008a8c03121561108a575f5ffd5b8935985061109b8b60208c0161104a565b97506110ab8b6101808c01611061565b989b979a50979861024081013598506102608101359761028082013597506102a082013596506102c082013595506102e0909101359350915050565b80356001600160a01b03811681146110fd575f5ffd5b919050565b5f5f5f60608486031215611114575f5ffd5b83359250611124602085016110e7565b929592945050506040919091013590565b5f6101608284031215611146575f5ffd5b6103b5838361104a565b5f60c08284031215611160575f5ffd5b6103b58383611061565b5f5f5f5f6080858703121561117d575f5ffd5b8435935061118d602086016110e7565b93969395505050506040820135916060013590565b5f5f83601f8401126111b2575f5ffd5b50813567ffffffffffffffff8111156111c9575f5ffd5b6020830191508360208260051b85010111156111e3575f5ffd5b9250929050565b5f5f5f5f5f5f5f60c0888a031215611200575f5ffd5b87359650602088013595506040880135945061121e606089016110e7565b93506080880135925060a088013567ffffffffffffffff811115611240575f5ffd5b61124c8a828b016111a2565b989b979a50959850939692959293505050565b5f5f5f5f5f5f5f610280888a031215611276575f5ffd5b873596506112878960208a0161104a565b9550611297896101808a01611061565b945061024088013567ffffffffffffffff8111156112b3575f5ffd5b6112bf8a828b016111a2565b90955093505061026088013567ffffffffffffffff8111156112df575f5ffd5b8801601f81018a136112ef575f5ffd5b803567ffffffffffffffff811115611305575f5ffd5b8a602060c083028401011115611319575f5ffd5b602082019350809250505092959891949750929550565b5f60208284031215611340575f5ffd5b6103b5826110e7565b6040805190810167ffffffffffffffff8111828210171561137857634e487b7160e01b5f52604160045260245ffd5b60405290565b5f604082840312801561138f575f5ffd5b50611398611349565b823581526020928301359281019290925250919050565b634e487b7160e01b5f52601260045260245ffd5b5f826113d1576113d16113af565b500690565b634e487b7160e01b5f52601160045260245ffd5b5f826113f8576113f86113af565b500490565b8082028115828204841417610bf357610bf36113d6565b5f60018201611425576114256113d6565b5060010190565b80820180821115610bf357610bf36113d6565b81810381811115610bf357610bf36113d6565b634e487b7160e01b5f52603260045260245ffd5b5f82518060208501845e5f920191825250919050565b5f604082840312801561148d575f5ffd5b50611496611349565b825181526020928301519281019290925250919050565b8251815260208084015181830152825160408301528201516060820152608081016103b556fe30644e72e131a029b85045b68181585d97816a916871ca8d3c208c16d87cfd4730644e72e131a029b85045b68181585d2833e84879b9709143e1f593f0000001a2646970667358221220aaaab216147a2f5a23db96427a0e6516d03d5ed22f2eed104416749c646f42f864736f6c634300081e0033",
+  "abi": [
+    {
+      "inputs": [],
+      "name": "CHAIN_ID",
+      "outputs": [
+        {
+          "internalType": "uint256",
+          "name": "",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "components": [
+            {
+              "internalType": "bytes32",
+              "name": "policyHash",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "address",
+              "name": "bidder",
+              "type": "address"
+            },
+            {
+              "internalType": "uint256",
+              "name": "capWei",
+              "type": "uint256"
+            },
+            {
+              "components": [
+                {
+                  "internalType": "uint256",
+                  "name": "x",
+                  "type": "uint256"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "y",
+                  "type": "uint256"
+                }
+              ],
+              "internalType": "struct BlindCurveAdmissionV3.Point",
+              "name": "amount",
+              "type": "tuple"
+            },
+            {
+              "internalType": "bytes32",
+              "name": "limitCommitment",
+              "type": "bytes32"
+            }
+          ],
+          "internalType": "struct BlindCurveAdmissionV3.Statement",
+          "name": "s",
+          "type": "tuple"
+        }
+      ],
+      "name": "bidId",
+      "outputs": [
+        {
+          "internalType": "bytes32",
+          "name": "",
+          "type": "bytes32"
+        }
+      ],
+      "stateMutability": "pure",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "bytes32",
+          "name": "root",
+          "type": "bytes32"
+        },
+        {
+          "internalType": "bytes32",
+          "name": "launchId",
+          "type": "bytes32"
+        },
+        {
+          "internalType": "uint256",
+          "name": "epoch",
+          "type": "uint256"
+        },
+        {
+          "internalType": "address",
+          "name": "bidder",
+          "type": "address"
+        },
+        {
+          "internalType": "uint256",
+          "name": "capWei",
+          "type": "uint256"
+        },
+        {
+          "internalType": "bytes32[]",
+          "name": "siblings",
+          "type": "bytes32[]"
+        }
+      ],
+      "name": "eligible",
+      "outputs": [
+        {
+          "internalType": "bool",
+          "name": "",
+          "type": "bool"
+        }
+      ],
+      "stateMutability": "pure",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "bytes32",
+          "name": "policyDigest",
+          "type": "bytes32"
+        },
+        {
+          "internalType": "address",
+          "name": "bidder",
+          "type": "address"
+        },
+        {
+          "internalType": "uint256",
+          "name": "maxPriceWei",
+          "type": "uint256"
+        },
+        {
+          "internalType": "bytes32",
+          "name": "salt",
+          "type": "bytes32"
+        }
+      ],
+      "name": "limitCommitment",
+      "outputs": [
+        {
+          "internalType": "bytes32",
+          "name": "",
+          "type": "bytes32"
+        }
+      ],
+      "stateMutability": "pure",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "bytes32",
+          "name": "expectedPolicyHash",
+          "type": "bytes32"
+        },
+        {
+          "components": [
+            {
+              "internalType": "bytes32",
+              "name": "launchId",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "uint256",
+              "name": "epoch",
+              "type": "uint256"
+            },
+            {
+              "internalType": "bytes32",
+              "name": "root",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "uint256",
+              "name": "launchCapWei",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "lotWei",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "bondWei",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "x",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "y",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "raised",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "threshold",
+              "type": "uint256"
+            },
+            {
+              "internalType": "bytes32",
+              "name": "modulesHash",
+              "type": "bytes32"
+            }
+          ],
+          "internalType": "struct BlindCurveAdmissionV3.Policy",
+          "name": "policy",
+          "type": "tuple"
+        },
+        {
+          "components": [
+            {
+              "internalType": "bytes32",
+              "name": "policyHash",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "address",
+              "name": "bidder",
+              "type": "address"
+            },
+            {
+              "internalType": "uint256",
+              "name": "capWei",
+              "type": "uint256"
+            },
+            {
+              "components": [
+                {
+                  "internalType": "uint256",
+                  "name": "x",
+                  "type": "uint256"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "y",
+                  "type": "uint256"
+                }
+              ],
+              "internalType": "struct BlindCurveAdmissionV3.Point",
+              "name": "amount",
+              "type": "tuple"
+            },
+            {
+              "internalType": "bytes32",
+              "name": "limitCommitment",
+              "type": "bytes32"
+            }
+          ],
+          "internalType": "struct BlindCurveAdmissionV3.Statement",
+          "name": "s",
+          "type": "tuple"
+        },
+        {
+          "internalType": "bytes32",
+          "name": "expectedBidId",
+          "type": "bytes32"
+        },
+        {
+          "internalType": "uint256",
+          "name": "depositWei",
+          "type": "uint256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "amountWei",
+          "type": "uint256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "maxPriceWei",
+          "type": "uint256"
+        },
+        {
+          "internalType": "bytes32",
+          "name": "salt",
+          "type": "bytes32"
+        },
+        {
+          "internalType": "uint256",
+          "name": "blind",
+          "type": "uint256"
+        }
+      ],
+      "name": "opensBid",
+      "outputs": [
+        {
+          "internalType": "bool",
+          "name": "",
+          "type": "bool"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "components": [
+            {
+              "internalType": "bytes32",
+              "name": "launchId",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "uint256",
+              "name": "epoch",
+              "type": "uint256"
+            },
+            {
+              "internalType": "bytes32",
+              "name": "root",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "uint256",
+              "name": "launchCapWei",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "lotWei",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "bondWei",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "x",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "y",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "raised",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "threshold",
+              "type": "uint256"
+            },
+            {
+              "internalType": "bytes32",
+              "name": "modulesHash",
+              "type": "bytes32"
+            }
+          ],
+          "internalType": "struct BlindCurveAdmissionV3.Policy",
+          "name": "policy",
+          "type": "tuple"
+        }
+      ],
+      "name": "policyHash",
+      "outputs": [
+        {
+          "internalType": "bytes32",
+          "name": "",
+          "type": "bytes32"
+        }
+      ],
+      "stateMutability": "pure",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "bytes32",
+          "name": "policyDigest",
+          "type": "bytes32"
+        },
+        {
+          "internalType": "address",
+          "name": "bidder",
+          "type": "address"
+        },
+        {
+          "internalType": "bytes32",
+          "name": "id",
+          "type": "bytes32"
+        }
+      ],
+      "name": "ticketLeaf",
+      "outputs": [
+        {
+          "internalType": "bytes32",
+          "name": "",
+          "type": "bytes32"
+        }
+      ],
+      "stateMutability": "pure",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "bytes32",
+          "name": "expectedPolicyHash",
+          "type": "bytes32"
+        },
+        {
+          "components": [
+            {
+              "internalType": "bytes32",
+              "name": "launchId",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "uint256",
+              "name": "epoch",
+              "type": "uint256"
+            },
+            {
+              "internalType": "bytes32",
+              "name": "root",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "uint256",
+              "name": "launchCapWei",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "lotWei",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "bondWei",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "x",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "y",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "raised",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "threshold",
+              "type": "uint256"
+            },
+            {
+              "internalType": "bytes32",
+              "name": "modulesHash",
+              "type": "bytes32"
+            }
+          ],
+          "internalType": "struct BlindCurveAdmissionV3.Policy",
+          "name": "policy",
+          "type": "tuple"
+        },
+        {
+          "components": [
+            {
+              "internalType": "bytes32",
+              "name": "policyHash",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "address",
+              "name": "bidder",
+              "type": "address"
+            },
+            {
+              "internalType": "uint256",
+              "name": "capWei",
+              "type": "uint256"
+            },
+            {
+              "components": [
+                {
+                  "internalType": "uint256",
+                  "name": "x",
+                  "type": "uint256"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "y",
+                  "type": "uint256"
+                }
+              ],
+              "internalType": "struct BlindCurveAdmissionV3.Point",
+              "name": "amount",
+              "type": "tuple"
+            },
+            {
+              "internalType": "bytes32",
+              "name": "limitCommitment",
+              "type": "bytes32"
+            }
+          ],
+          "internalType": "struct BlindCurveAdmissionV3.Statement",
+          "name": "s",
+          "type": "tuple"
+        },
+        {
+          "internalType": "bytes32[]",
+          "name": "path",
+          "type": "bytes32[]"
+        },
+        {
+          "components": [
+            {
+              "components": [
+                {
+                  "internalType": "uint256",
+                  "name": "x",
+                  "type": "uint256"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "y",
+                  "type": "uint256"
+                }
+              ],
+              "internalType": "struct BlindCurveAdmissionV3.Point",
+              "name": "bit",
+              "type": "tuple"
+            },
+            {
+              "internalType": "uint256",
+              "name": "e0",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "z0",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "e1",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "z1",
+              "type": "uint256"
+            }
+          ],
+          "internalType": "struct BlindCurveAdmissionV3.Part[]",
+          "name": "proof",
+          "type": "tuple[]"
+        }
+      ],
+      "name": "verifyBid",
+      "outputs": [
+        {
+          "internalType": "bool",
+          "name": "",
+          "type": "bool"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    }
+  ]
+}
