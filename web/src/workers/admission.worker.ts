@@ -121,6 +121,7 @@ export type WorkerResponse =
       type: 'error'
       requestId: number
       error: string
+      timedOut?: boolean
     }
 
 const GAS_LIMIT = 30_000_000n
@@ -298,7 +299,7 @@ async function verifyPublicDoc(doc: SerializedPublicBidDoc): Promise<Verificatio
       tsValid,
       tsMs,
       evmStatus: 'error',
-      evmValid: false,
+      evmValid: null,
       evmGas,
       evmMs,
       evmError: evmError ?? 'unexpected return length',
@@ -315,7 +316,26 @@ async function verifyPublicDoc(doc: SerializedPublicBidDoc): Promise<Verificatio
       functionName: 'verifyBid',
       data: ethBytesToHex(run.returnValue),
     })
-    evmValid = decoded === true
+    if (typeof decoded !== 'boolean') {
+      return {
+        ok: false,
+        selectorMatches,
+        calldataMatchesReencode,
+        policyMatches,
+        bidIdMatches,
+        tsValid,
+        tsMs,
+        evmStatus: 'error',
+        evmValid: null,
+        evmGas,
+        evmMs,
+        evmError: 'non-boolean verifyBid return value',
+        calldataBytes,
+        calldataKeccak,
+        runtimeSha256: artifact.runtimeSha256,
+      }
+    }
+    evmValid = decoded
   } catch (err) {
     return {
       ok: false,
@@ -326,7 +346,7 @@ async function verifyPublicDoc(doc: SerializedPublicBidDoc): Promise<Verificatio
       tsValid,
       tsMs,
       evmStatus: 'error',
-      evmValid: false,
+      evmValid: null,
       evmGas,
       evmMs,
       evmError: err instanceof Error ? err.message : 'ABI decode error',

@@ -2,6 +2,7 @@ import { Profiler } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from '../App'
+import { BidVerifier, classifyTamperOutcome } from '../components/BidVerifier'
 import { BondingCurveChart } from '../components/BondingCurveChart'
 import clearingProofRaw from '../data/clearingProof.json?raw'
 import {
@@ -896,6 +897,302 @@ describe('BlindCurve SSOT, Crypto, Math & Audit Hygiene', () => {
         configurable: true,
         value: origCrypto,
       })
+    }
+  })
+
+  it('30. [P1-4] renders distinct error/unexecuted/unexpected-true/metadata-mismatch states and never misreports EVM revert as 1-Bit Tamper Rejected', async () => {
+    const baseOutcome = {
+      ok: false,
+      selectorMatches: true,
+      calldataMatchesReencode: true,
+      policyMatches: true,
+      bidIdMatches: true,
+      tsValid: false,
+      tsMs: 4.2,
+      evmStatus: 'rejected' as const,
+      evmValid: false as boolean | null,
+      evmGas: 312_000,
+      evmMs: 12.5,
+      evmError: null as string | null,
+      calldataBytes: 2436,
+      calldataKeccak: ('0x' + '11'.repeat(32)) as `0x${string}`,
+      runtimeSha256: 'aa'.repeat(32),
+    }
+
+    // Pure classification matrix
+    expect(classifyTamperOutcome(baseOutcome).kind).toBe('dual-rejected')
+    expect(classifyTamperOutcome(baseOutcome).label).toBe('1-Bit Tamper Rejected (TS: false, EVM: false)')
+
+    const errNull = classifyTamperOutcome({ ...baseOutcome, evmStatus: 'error', evmValid: null, evmError: 'revert' })
+    expect(errNull.kind).toBe('evm-error')
+    expect(errNull.label).not.toContain('1-Bit Tamper Rejected')
+
+    const errFalse = classifyTamperOutcome({ ...baseOutcome, evmStatus: 'error', evmValid: false, evmError: 'revert' })
+    expect(errFalse.kind).toBe('evm-error')
+    expect(errFalse.label).not.toContain('1-Bit Tamper Rejected')
+
+    const unexec = classifyTamperOutcome({ ...baseOutcome, evmStatus: 'unavailable', evmValid: null })
+    expect(unexec.kind).toBe('unexecuted')
+    expect(unexec.label).not.toContain('1-Bit Tamper Rejected')
+
+    const unexpectedTrue = classifyTamperOutcome({ ...baseOutcome, evmStatus: 'verified', evmValid: true })
+    expect(unexpectedTrue.kind).toBe('unexpected-true')
+    expect(unexpectedTrue.label).not.toContain('1-Bit Tamper Rejected')
+
+    const badMeta = classifyTamperOutcome({ ...baseOutcome, policyMatches: false })
+    expect(badMeta.kind).toBe('metadata-mismatch')
+    expect(badMeta.label).not.toContain('1-Bit Tamper Rejected')
+
+    // Component-level jsdom regression test: mock Worker returning valid prove then EVM error/revert on tamper
+    const bundle = buildInteractiveV3Policy('4STOCK', 'standard')
+    const mockPublicDoc = {
+      version: 'BlindCurve/PublicBidV3/1' as const,
+      policyHash: bundle.policyHash,
+      bidId: ('0x' + '22'.repeat(32)) as `0x${string}`,
+      policy: bundle.serializedPolicy,
+      statement: {
+        policyHash: bundle.policyHash,
+        bidder: bundle.judgeWallet,
+        capWei: bundle.walletCapWei.toString(),
+        amount: { x: '1', y: '2' },
+        limitCommitment: ('0x' + '33'.repeat(32)) as `0x${string}`,
+      },
+      path: bundle.judgePath,
+      proof: [{ bit: { x: '1', y: '2' }, e0: '1', z0: '12345678901234', e1: '2', z1: '3' }],
+      calldata: '0xfd64b11900' as `0x${string}`,
+    }
+
+    const origWorker = globalThis.Worker
+    class MockRevertWorker {
+      private listeners = new Map<string, Set<(ev: unknown) => void>>()
+      addEventListener(type: string, cb: (ev: unknown) => void) {
+        if (!this.listeners.has(type)) this.listeners.set(type, new Set())
+        this.listeners.get(type)!.add(cb)
+      }
+      removeEventListener(type: string, cb: (ev: unknown) => void) {
+        this.listeners.get(type)?.delete(cb)
+      }
+      terminate() {}
+      postMessage(req: { type: string; requestId: number }) {
+        queueMicrotask(() => {
+          const data =
+            req.type === 'proveAndVerify'
+              ? {
+                  type: 'proveAndVerifyResult',
+                  requestId: req.requestId,
+                  ok: true,
+                  proveMs: 8.1,
+                  partCount: 8,
+                  publicDoc: mockPublicDoc,
+                  exportJson: JSON.stringify(mockPublicDoc),
+                  verification: { ...baseOutcome, ok: true, tsValid: true, evmStatus: 'verified', evmValid: true },
+                }
+              : {
+                  type: 'tamperResult',
+                  requestId: req.requestId,
+                  ok: true,
+                  flippedField: 'proof[0].z0',
+                  originalZ0: '12345678901234',
+                  tamperedZ0: '12345678901235',
+                  tamperedDoc: mockPublicDoc,
+                  verification: {
+                    ...baseOutcome,
+                    evmStatus: 'error',
+                    evmValid: null,
+                    evmError: 'revert',
+                  },
+                }
+          for (const cb of this.listeners.get('message') ?? []) {
+            cb({ data })
+          }
+        })
+      }
+    }
+
+    vi.stubGlobal('Worker', MockRevertWorker)
+    try {
+      render(<BidVerifier mode="4STOCK" />)
+      fireEvent.click(screen.getByTestId('v3-prove-btn'))
+      await waitFor(() => {
+        expect(screen.getByTestId('v3-verdict-chip')).toHaveTextContent('TS + Browser EVM Verified (true)')
+      })
+
+      fireEvent.click(screen.getByTestId('v3-tamper-btn'))
+      await waitFor(() => {
+        expect(screen.getByTestId('v3-tamper-chip')).toBeInTheDocument()
+      })
+      const tamperChip = screen.getByTestId('v3-tamper-chip')
+      expect(tamperChip).toHaveAttribute('data-tamper-status', 'evm-error')
+      expect(tamperChip).toHaveTextContent('EVM Execution Error on Tamper')
+      expect(tamperChip).toHaveTextContent('revert')
+      expect(tamperChip).not.toHaveTextContent('1-Bit Tamper Rejected')
+      expect(screen.getByTestId('v3-tamper-error-detail')).toHaveTextContent('revert')
+    } finally {
+      vi.stubGlobal('Worker', origWorker)
+    }
+  })
+
+  it('31. [P2-2] clears stale proof immediately on re-generation, locks Copy/Export while pending, and surfaces worker timeout explicitly', async () => {
+    const bundle = buildInteractiveV3Policy('4STOCK', 'standard')
+    const mockPublicDoc = {
+      version: 'BlindCurve/PublicBidV3/1' as const,
+      policyHash: bundle.policyHash,
+      bidId: ('0x' + '44'.repeat(32)) as `0x${string}`,
+      policy: bundle.serializedPolicy,
+      statement: {
+        policyHash: bundle.policyHash,
+        bidder: bundle.judgeWallet,
+        capWei: bundle.walletCapWei.toString(),
+        amount: { x: '1', y: '2' },
+        limitCommitment: ('0x' + '55'.repeat(32)) as `0x${string}`,
+      },
+      path: bundle.judgePath,
+      proof: [{ bit: { x: '1', y: '2' }, e0: '1', z0: '99999999999998', e1: '2', z1: '3' }],
+      calldata: '0xfd64b11900' as `0x${string}`,
+    }
+
+    let proveCallCount = 0
+    const origWorker = globalThis.Worker
+    class MockSlowTimeoutWorker {
+      private listeners = new Map<string, Set<(ev: unknown) => void>>()
+      addEventListener(type: string, cb: (ev: unknown) => void) {
+        if (!this.listeners.has(type)) this.listeners.set(type, new Set())
+        this.listeners.get(type)!.add(cb)
+      }
+      removeEventListener(type: string, cb: (ev: unknown) => void) {
+        this.listeners.get(type)?.delete(cb)
+      }
+      terminate() {}
+      postMessage(req: { type: string; requestId: number }) {
+        if (req.type === 'proveAndVerify') {
+          proveCallCount++
+          if (proveCallCount === 1) {
+            queueMicrotask(() => {
+              for (const cb of this.listeners.get('message') ?? []) {
+                cb({
+                  data: {
+                    type: 'proveAndVerifyResult',
+                    requestId: req.requestId,
+                    ok: true,
+                    proveMs: 7.5,
+                    partCount: 8,
+                    publicDoc: mockPublicDoc,
+                    exportJson: JSON.stringify(mockPublicDoc),
+                    verification: {
+                      ok: true,
+                      selectorMatches: true,
+                      calldataMatchesReencode: true,
+                      policyMatches: true,
+                      bidIdMatches: true,
+                      tsValid: true,
+                      tsMs: 2.1,
+                      evmStatus: 'verified',
+                      evmValid: true,
+                      evmGas: 350_000,
+                      evmMs: 11.2,
+                      evmError: null,
+                      calldataBytes: 2436,
+                      calldataKeccak: ('0x' + '66'.repeat(32)) as `0x${string}`,
+                      runtimeSha256: 'bb'.repeat(32),
+                    },
+                  },
+                })
+              }
+            })
+          }
+          // 2nd proveAndVerify hangs intentionally to trigger workerTimeoutMs
+        }
+        // verifyTampered also hangs intentionally to trigger timeout and verify locked Copy/Export
+      }
+    }
+
+    vi.stubGlobal('Worker', MockSlowTimeoutWorker)
+    try {
+      render(<BidVerifier mode="4STOCK" workerTimeoutMs={80} />)
+
+      // 1. First prove succeeds
+      fireEvent.click(screen.getByTestId('v3-prove-btn'))
+      await waitFor(() => {
+        expect(screen.getByTestId('v3-verdict-chip')).toHaveTextContent('TS + Browser EVM Verified (true)')
+      })
+      expect(screen.getByTestId('v3-copy-calldata-btn')).toBeEnabled()
+      expect(screen.getByTestId('v3-export-btn')).toBeEnabled()
+
+      // 2. Tamper request locks Copy/Export while pending and reports explicit timeout (not normal rejection)
+      fireEvent.click(screen.getByTestId('v3-tamper-btn'))
+      expect(screen.getByTestId('v3-copy-calldata-btn')).toBeDisabled()
+      expect(screen.getByTestId('v3-export-btn')).toBeDisabled()
+      await waitFor(
+        () => {
+          expect(screen.getByTestId('v3-tamper-chip')).toHaveAttribute('data-tamper-status', 'timeout')
+        },
+        { timeout: 2000 }
+      )
+      expect(screen.getByTestId('v3-tamper-chip')).toHaveTextContent('Tamper Check Timed Out')
+      expect(screen.getByTestId('v3-tamper-chip')).not.toHaveTextContent('1-Bit Tamper Rejected')
+
+      // 3. Second prove clears stale proof/tamper immediately and renders explicit timeout cause
+      fireEvent.click(screen.getByTestId('v3-prove-btn'))
+      expect(screen.queryByTestId('v3-proof-result')).not.toBeInTheDocument()
+      expect(screen.queryByTestId('v3-tamper-result')).not.toBeInTheDocument()
+      await waitFor(
+        () => {
+          expect(screen.getByTestId('v3-helper-slot')).toHaveTextContent('timed out')
+        },
+        { timeout: 2000 }
+      )
+      expect(screen.queryByTestId('v3-proof-result')).not.toBeInTheDocument()
+    } finally {
+      vi.stubGlobal('Worker', origWorker)
+    }
+  })
+
+  it('32. [P2-1] rejects non-zero refunds/forfeits in browser total verification even when fullFill is true, shows exact admission re-check count, and binds downloaded filename in CLI command', async () => {
+    const ev = await loadAndVerifyV3Evidence()
+    expect(ev.status).toBe('verified')
+    expect(ev.receiptDoc).not.toBeNull()
+    if (!ev.receiptDoc) return
+
+    const refundDoc = structuredClone(ev.receiptDoc)
+    refundDoc.scenarios['4STOCK'].fullFill = true
+    refundDoc.scenarios['4STOCK'].accounting.principalRefundsWei = '1'
+    const refundRes = verifyTotalReceiptInBrowser(refundDoc, '4STOCK', false)
+    expect(refundRes.ok).toBe(false)
+    expect(refundRes.reason).toContain('principal refunds')
+
+    const forfeitDoc = structuredClone(ev.receiptDoc)
+    forfeitDoc.scenarios['4STOCK'].fullFill = true
+    forfeitDoc.scenarios['4STOCK'].accounting.forfeitedWei = '1'
+    const forfeitRes = verifyTotalReceiptInBrowser(forfeitDoc, '4STOCK', false)
+    expect(forfeitRes.ok).toBe(false)
+    expect(forfeitRes.reason).toContain('forfeited bonds')
+
+    render(<App />)
+    await waitFor(() => {
+      expect(screen.getByTestId('clearing-status-chip')).toHaveTextContent('Verified Replay')
+    })
+    fireEvent.click(screen.getByRole('tab', { name: 'OpenFour 6-Module' }))
+    await waitFor(() => {
+      expect(screen.getByTestId('v3-total-receipt-panel')).toBeInTheDocument()
+    })
+
+    expect(screen.getByTestId('v3-admission-recheck-count')).toHaveTextContent('Admissions re-checked: 0/51')
+    fireEvent.click(screen.getByTestId('v3-verify-total-btn'))
+    expect(screen.getByTestId('v3-total-badge')).toHaveTextContent('Schnorr Total Verified in Browser (0/51 admissions')
+
+    const origCreateObjectURL = URL.createObjectURL
+    const origRevokeObjectURL = URL.revokeObjectURL
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    URL.createObjectURL = vi.fn(() => 'blob:mock-url')
+    URL.revokeObjectURL = vi.fn()
+    try {
+      fireEvent.click(screen.getByTestId('v3-export-receipt-btn'))
+      expect(screen.getByTestId('v3-receipt-cli-cmd')).toHaveTextContent(
+        'node core/verification/receiptV3.mjs verify receipt_v3.json'
+      )
+    } finally {
+      URL.createObjectURL = origCreateObjectURL
+      URL.revokeObjectURL = origRevokeObjectURL
     }
   })
 })

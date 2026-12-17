@@ -57,84 +57,152 @@ export function deterministicDraw(seedLabel) {
 }
 
 export function createV3Session(policy, { routes = SYNTHETIC_ROUTES_V3, evmAdmission = null, evmSettlement = null } = {}) {
-  assert.ok(validatePolicyV3(policy), 'invalid v3 policy')
-  assert.equal(modulesHashV3(routes), normalizeBytes32(policy.modulesHash), 'routes modulesHash mismatch')
-  const P = policyHashV3(policy)
+  assert.ok(policy && typeof policy === 'object', 'invalid v3 policy')
+  assert.ok(routes && typeof routes === 'object', 'invalid v3 routes')
+  const sessionPolicy = Object.freeze({
+    launchId: normalizeBytes32(policy.launchId),
+    epoch: policy.epoch,
+    root: normalizeBytes32(policy.root),
+    launchCapWei: policy.launchCapWei,
+    lotWei: policy.lotWei,
+    bondWei: policy.bondWei,
+    x: policy.x,
+    y: policy.y,
+    raised: policy.raised,
+    threshold: policy.threshold,
+    modulesHash: normalizeBytes32(policy.modulesHash),
+  })
+  const sessionRoutes = Object.freeze({ ...routes })
+  assert.ok(validatePolicyV3(sessionPolicy), 'invalid v3 policy')
+  assert.equal(modulesHashV3(sessionRoutes), sessionPolicy.modulesHash, 'routes modulesHash mismatch')
+  const P = policyHashV3(sessionPolicy)
 
   let phase = 'admitting'
   const admitted = new Map()
+  const admittingWallets = new Set()
   let frozenOrder = null
   let ticketRoot = null
   let ticketCount = 0
   const opened = new Map()
+  const openingWallets = new Set()
   let finalizedResult = null
+
+  function clonePublicBid(publicBid) {
+    assert.ok(publicBid && typeof publicBid === 'object', 'invalid publicBid')
+    assert.ok(publicBid.statement && typeof publicBid.statement === 'object', 'invalid publicBid statement')
+    assert.ok(
+      publicBid.statement.amount && typeof publicBid.statement.amount === 'object',
+      'invalid statement amount'
+    )
+    assert.ok(Array.isArray(publicBid.path), 'invalid publicBid path')
+    assert.ok(Array.isArray(publicBid.proof), 'invalid publicBid proof')
+    return {
+      policyHash: normalizeBytes32(publicBid.policyHash),
+      statement: {
+        policyHash: normalizeBytes32(publicBid.statement.policyHash),
+        bidder: normalizeAddress(publicBid.statement.bidder),
+        capWei: publicBid.statement.capWei,
+        amount: {
+          x: publicBid.statement.amount.x,
+          y: publicBid.statement.amount.y,
+        },
+        limitCommitment: normalizeBytes32(publicBid.statement.limitCommitment),
+      },
+      path: publicBid.path.map((p) => normalizeBytes32(p)),
+      proof: publicBid.proof.map((part) => {
+        assert.ok(
+          part && typeof part === 'object' && part.bit && typeof part.bit === 'object',
+          'invalid proof part'
+        )
+        return {
+          bit: { x: part.bit.x, y: part.bit.y },
+          e0: part.e0,
+          z0: part.z0,
+          e1: part.e1,
+          z1: part.z1,
+        }
+      }),
+    }
+  }
+
+  function cloneOpening(wallet, opening) {
+    assert.ok(opening && typeof opening === 'object', 'invalid opening')
+    return {
+      bidder: wallet,
+      amountWei: opening.amountWei,
+      maxPriceWei: opening.maxPriceWei,
+      salt: normalizeBytes32(opening.salt),
+      blind: opening.blind,
+    }
+  }
 
   async function admit(authenticatedWallet, publicBid, privateDepositWei) {
     assert.equal(phase, 'admitting', 'admission closed after freeze')
     const wallet = normalizeAddress(authenticatedWallet)
-    assert.equal(wallet, normalizeAddress(publicBid.statement.bidder), 'authenticated wallet mismatch')
-    assert.ok(!admitted.has(wallet), 'duplicate wallet for policy')
-    assert.equal(normalizeBytes32(publicBid.policyHash), P, 'policy hash mismatch')
-    assert.equal(normalizeBytes32(publicBid.statement.policyHash), P, 'statement policy hash mismatch')
+    assert.ok(!admitted.has(wallet) && !admittingWallets.has(wallet), 'duplicate wallet for policy')
 
-    const tsValid = verifyBidV3(P, policy, publicBid.statement, publicBid.path, publicBid.proof)
-    assert.equal(tsValid, true, 'v3 admission proof rejected (TypeScript)')
+    // Reserve per-wallet in-flight lock synchronously before cloning, validation, or any await.
+    admittingWallets.add(wallet)
+    try {
+      const cloned = clonePublicBid(publicBid)
+      const depositWei = privateDepositWei
+      assert.equal(wallet, cloned.statement.bidder, 'authenticated wallet mismatch')
+      assert.equal(cloned.policyHash, P, 'policy hash mismatch')
+      assert.equal(cloned.statement.policyHash, P, 'statement policy hash mismatch')
 
-    let evmGas = null
-    if (evmAdmission) {
-      const evmRes = await evmAdmission.call(
-        'verifyBid',
-        P,
-        policy,
-        publicBid.statement,
-        publicBid.path,
-        publicBid.proof
+      const cap =
+        cloned.statement.capWei < sessionPolicy.launchCapWei
+          ? cloned.statement.capWei
+          : sessionPolicy.launchCapWei
+      assert.ok(
+        typeof depositWei === 'bigint' &&
+          depositWei > 0n &&
+          depositWei <= cap &&
+          depositWei % sessionPolicy.lotWei === 0n,
+        'invalid private deposit for policy'
       )
-      assert.equal(evmRes.value, true, 'v3 admission proof rejected (EVM)')
-      evmGas = evmRes.gas
+
+      const tsValid = verifyBidV3(P, sessionPolicy, cloned.statement, cloned.path, cloned.proof)
+      assert.equal(tsValid, true, 'v3 admission proof rejected (TypeScript)')
+
+      let evmGas = null
+      if (evmAdmission) {
+        const evmRes = await evmAdmission.call(
+          'verifyBid',
+          P,
+          sessionPolicy,
+          cloned.statement,
+          cloned.path,
+          cloned.proof
+        )
+        assert.equal(evmRes.value, true, 'v3 admission proof rejected (EVM)')
+        evmGas = evmRes.gas
+      }
+
+      assert.equal(phase, 'admitting', 'admission closed after freeze')
+      assert.ok(!admitted.has(wallet), 'duplicate wallet for policy')
+
+      const id = bidIdV3(cloned.statement)
+      admitted.set(wallet, {
+        wallet,
+        capWei: cloned.statement.capWei,
+        bidId: id,
+        statement: cloned.statement,
+        path: cloned.path,
+        proof: cloned.proof,
+        depositWei,
+        evmVerifyGas: evmGas,
+      })
+
+      return { policyHash: P, wallet, bidId: id, evmVerifyGas: evmGas }
+    } finally {
+      admittingWallets.delete(wallet)
     }
-
-    const cap =
-      publicBid.statement.capWei < policy.launchCapWei
-        ? publicBid.statement.capWei
-        : policy.launchCapWei
-    assert.ok(
-      typeof privateDepositWei === 'bigint' &&
-        privateDepositWei > 0n &&
-        privateDepositWei <= cap &&
-        privateDepositWei % policy.lotWei === 0n,
-      'invalid private deposit for policy'
-    )
-
-    const id = bidIdV3(publicBid.statement)
-    admitted.set(wallet, {
-      wallet,
-      capWei: publicBid.statement.capWei,
-      bidId: id,
-      statement: {
-        policyHash: P,
-        bidder: wallet,
-        capWei: publicBid.statement.capWei,
-        amount: { x: publicBid.statement.amount.x, y: publicBid.statement.amount.y },
-        limitCommitment: normalizeBytes32(publicBid.statement.limitCommitment),
-      },
-      path: publicBid.path.map((p) => normalizeBytes32(p)),
-      proof: publicBid.proof.map((part) => ({
-        bit: { x: part.bit.x, y: part.bit.y },
-        e0: part.e0,
-        z0: part.z0,
-        e1: part.e1,
-        z1: part.z1,
-      })),
-      depositWei: privateDepositWei,
-      evmVerifyGas: evmGas,
-    })
-
-    return { policyHash: P, wallet, bidId: id, evmVerifyGas: evmGas }
   }
 
   function freeze() {
     assert.equal(phase, 'admitting', 'session already frozen or cleared')
+    assert.equal(admittingWallets.size, 0, 'cannot freeze while admissions are in flight')
     assert.ok(admitted.size > 0, 'cannot freeze empty roster')
     frozenOrder = [...admitted.keys()].sort()
     const leaves = frozenOrder.map((w) => ticketLeafV3(P, w, admitted.get(w).bidId))
@@ -154,264 +222,287 @@ export function createV3Session(policy, { routes = SYNTHETIC_ROUTES_V3, evmAdmis
     const wallet = normalizeAddress(authenticatedWallet)
     const entry = admitted.get(wallet)
     assert.ok(entry, 'wallet not in frozen roster')
-    assert.ok(!opened.has(wallet), 'duplicate reveal for wallet')
+    assert.ok(!opened.has(wallet) && !openingWallets.has(wallet), 'duplicate reveal for wallet')
 
-    const tsOpen = opensBidV3(P, policy, entry.statement, entry.bidId, entry.depositWei, opening)
-    assert.equal(tsOpen, true, 'v3 reveal rejected (TypeScript)')
-
-    if (evmAdmission) {
-      const evmOpen = await evmAdmission.call(
-        'opensBid',
+    // Reserve per-wallet reveal lock synchronously before cloning, validation, or any await.
+    openingWallets.add(wallet)
+    try {
+      const clonedOpening = cloneOpening(wallet, opening)
+      const tsOpen = opensBidV3(
         P,
-        policy,
+        sessionPolicy,
         entry.statement,
         entry.bidId,
         entry.depositWei,
-        opening.amountWei,
-        opening.maxPriceWei,
-        opening.salt,
-        opening.blind
+        clonedOpening
       )
-      assert.equal(evmOpen.value, true, 'v3 reveal rejected (EVM)')
+      assert.equal(tsOpen, true, 'v3 reveal rejected (TypeScript)')
+
+      if (evmAdmission) {
+        const evmOpen = await evmAdmission.call(
+          'opensBid',
+          P,
+          sessionPolicy,
+          entry.statement,
+          entry.bidId,
+          entry.depositWei,
+          clonedOpening.amountWei,
+          clonedOpening.maxPriceWei,
+          clonedOpening.salt,
+          clonedOpening.blind
+        )
+        assert.equal(evmOpen.value, true, 'v3 reveal rejected (EVM)')
+      }
+
+      assert.equal(phase, 'frozen', 'reveal requires frozen session')
+      assert.ok(!opened.has(wallet), 'duplicate reveal for wallet')
+
+      opened.set(wallet, clonedOpening)
+
+      return { wallet, bidId: entry.bidId, opened: true }
+    } finally {
+      openingWallets.delete(wallet)
     }
-
-    opened.set(wallet, {
-      bidder: wallet,
-      amountWei: opening.amountWei,
-      maxPriceWei: opening.maxPriceWei,
-      salt: normalizeBytes32(opening.salt),
-      blind: opening.blind,
-    })
-
-    return { wallet, bidId: entry.bidId, opened: true }
   }
 
-  async function clearV3({ deadlineClosed = true, auditKey = viewKey() } = {}) {
+  async function clearV3({ deadlineClosed, auditKey = viewKey() } = {}) {
     assert.equal(phase, 'frozen', 'clearV3 requires frozen session and single finalization')
-    assert.equal(deadlineClosed, true, 'cannot clear before explicit reveal deadline closes')
+    assert.equal(openingWallets.size, 0, 'cannot clear while reveals are in flight')
+    assert.equal(
+      deadlineClosed,
+      true,
+      'cannot clear before explicit reveal deadline closes (deadlineClosed === true required)'
+    )
 
-    const v3Launch = {
-      launchId: policy.launchId,
-      epoch: policy.epoch,
-      root: policy.root,
-      bondWei: policy.bondWei,
-      capWei: policy.launchCapWei,
-      pool: {
-        x: policy.x,
-        y: policy.y,
-        raised: policy.raised,
-        threshold: policy.threshold,
-      },
-    }
+    // Reserve phase transition atomically before any await; roll back to frozen on failure.
+    phase = 'clearing'
+    try {
+      const v3Launch = {
+        launchId: sessionPolicy.launchId,
+        epoch: sessionPolicy.epoch,
+        root: sessionPolicy.root,
+        bondWei: sessionPolicy.bondWei,
+        capWei: sessionPolicy.launchCapWei,
+        pool: {
+          x: sessionPolicy.x,
+          y: sessionPolicy.y,
+          raised: sessionPolicy.raised,
+          threshold: sessionPolicy.threshold,
+        },
+      }
 
-    // Derive internal v1 K strictly inside this adapter from verified openings only.
-    const internalTickets = []
-    const internalReveals = []
-    for (const w of frozenOrder) {
-      const entry = admitted.get(w)
-      const op = opened.get(w)
-      if (op) {
-        const bid = {
-          bidder: w,
-          maxBnbWei: op.amountWei,
-          maxPriceWei: op.maxPriceWei,
-          salt: op.salt,
+      // Derive internal v1 K strictly inside this adapter from verified openings only.
+      const internalTickets = []
+      const internalReveals = []
+      for (const w of frozenOrder) {
+        const entry = admitted.get(w)
+        const op = opened.get(w)
+        if (op) {
+          const bid = {
+            bidder: w,
+            maxBnbWei: op.amountWei,
+            maxPriceWei: op.maxPriceWei,
+            salt: op.salt,
+          }
+          internalTickets.push({
+            bidder: w,
+            capWei: entry.capWei,
+            proof: entry.path,
+            commitment: commit(v3Launch, bid),
+            depositWei: entry.depositWei,
+          })
+          internalReveals.push(bid)
+        } else {
+          internalTickets.push({
+            bidder: w,
+            capWei: entry.capWei,
+            proof: entry.path,
+            commitment: entry.bidId,
+            depositWei: entry.depositWei,
+          })
         }
-        internalTickets.push({
-          bidder: w,
-          capWei: entry.capWei,
-          proof: entry.path,
-          commitment: commit(v3Launch, bid),
-          depositWei: entry.depositWei,
-        })
-        internalReveals.push(bid)
-      } else {
-        internalTickets.push({
+      }
+
+      const engineOut = clear(v3Launch, internalTickets, internalReveals)
+
+      // Verify strict 1:1 correspondence between frozen roster and result rows.
+      assert.equal(engineOut.fills.length, frozenOrder.length, 'frozen roster count mismatch')
+      for (let i = 0; i < frozenOrder.length; i++) {
+        assert.equal(engineOut.fills[i].bidder, frozenOrder[i], 'frozen roster 1:1 wallet mismatch')
+      }
+
+      // Replace commitment with v3 bidId I and discard intermediate K-based settlement root.
+      const fills = engineOut.fills.map((r) => {
+        const entry = admitted.get(r.bidder)
+        return {
+          ...r,
+          commitment: entry.bidId,
+        }
+      })
+
+      const revealedFills = fills.filter((r) => r.saltHash !== null)
+      assert.equal(revealedFills.length, opened.size, 'revealed fill count mismatch')
+      const settlementLeaves = revealedFills.map((r) =>
+        settlementLeaf(v3Launch, r.commitment, r.bidder, r.amountWei, r.tokenAtoms, r.saltHash)
+      )
+      const settlementTree = settlementLeaves.length > 0 ? tree(settlementLeaves) : null
+      const settlementRoot = settlementTree ? settlementTree.root : null
+
+      // Seal only opened rows under commitment = I and audit against full frozen ticket roster.
+      const v3Tickets = frozenOrder.map((w) => {
+        const entry = admitted.get(w)
+        return {
           bidder: w,
           capWei: entry.capWei,
           proof: entry.path,
           commitment: entry.bidId,
           depositWei: entry.depositWei,
-        })
-      }
-    }
-
-    const engineOut = clear(v3Launch, internalTickets, internalReveals)
-
-    // Verify strict 1:1 correspondence between frozen roster and result rows.
-    assert.equal(engineOut.fills.length, frozenOrder.length, 'frozen roster count mismatch')
-    for (let i = 0; i < frozenOrder.length; i++) {
-      assert.equal(engineOut.fills[i].bidder, frozenOrder[i], 'frozen roster 1:1 wallet mismatch')
-    }
-
-    // Replace commitment with v3 bidId I and discard intermediate K-based settlement root.
-    const fills = engineOut.fills.map((r) => {
-      const entry = admitted.get(r.bidder)
-      return {
-        ...r,
-        commitment: entry.bidId,
-      }
-    })
-
-    const revealedFills = fills.filter((r) => r.saltHash !== null)
-    assert.equal(revealedFills.length, opened.size, 'revealed fill count mismatch')
-    const settlementLeaves = revealedFills.map((r) =>
-      settlementLeaf(v3Launch, r.commitment, r.bidder, r.amountWei, r.tokenAtoms, r.saltHash)
-    )
-    const settlementTree = settlementLeaves.length > 0 ? tree(settlementLeaves) : null
-    const settlementRoot = settlementTree ? settlementTree.root : null
-
-    // Seal only opened rows under commitment = I and audit against full frozen ticket roster.
-    const v3Tickets = frozenOrder.map((w) => {
-      const entry = admitted.get(w)
-      return {
-        bidder: w,
-        capWei: entry.capWei,
-        proof: entry.path,
-        commitment: entry.bidId,
-        depositWei: entry.depositWei,
-      }
-    })
-    const envelopes = revealedFills.map((f) => seal(v3Launch, f, auditKey))
-    const auditedWallets = audit(
-      v3Launch,
-      {
-        settlementRoot,
-        collectedWei: engineOut.collectedWei,
-        tokensOut: engineOut.tokensOut,
-        revealedCount: opened.size,
-      },
-      v3Tickets,
-      envelopes,
-      auditKey
-    )
-    assert.equal(auditedWallets, opened.size, 'audited wallet count mismatch')
-
-    // Local EVM settlement reconciliation whenever B > 0.
-    let settlementEvmGas = null
-    let settlementEvmVerified = false
-    let routePreview = null
-    if (engineOut.collectedWei > 0n) {
-      assert.ok(settlementRoot !== null && settlementTree !== null, 'missing settlement root for B > 0')
-      const verifier = evmSettlement ?? (await getDefaultSettlementVerifier())
-      const rows = fills.map((r) => {
-        const entry = admitted.get(r.bidder)
-        const isRevealed = r.saltHash !== null
-        const leaf = isRevealed
-          ? settlementLeaf(v3Launch, r.commitment, r.bidder, r.amountWei, r.tokenAtoms, r.saltHash)
-          : null
-        return {
-          ...r,
-          depositWei: entry.depositWei,
-          revealed: isRevealed,
-          saltHash: r.saltHash ?? ZERO_BYTES32,
-          eligibilityPath: entry.path,
-          settlementPath: isRevealed ? settlementTree.proof(leaf) : [],
         }
       })
-      const batch = {
-        launchId: policy.launchId,
-        epoch: policy.epoch,
-        eligibilityRoot: policy.root,
-        settlementRoot,
+      const envelopes = revealedFills.map((f) => seal(v3Launch, f, auditKey))
+      const auditedWallets = audit(
+        v3Launch,
+        {
+          settlementRoot,
+          collectedWei: engineOut.collectedWei,
+          tokensOut: engineOut.tokensOut,
+          revealedCount: opened.size,
+        },
+        v3Tickets,
+        envelopes,
+        auditKey
+      )
+      assert.equal(auditedWallets, opened.size, 'audited wallet count mismatch')
+
+      // Local EVM settlement reconciliation whenever B > 0.
+      let settlementEvmGas = null
+      let settlementEvmVerified = false
+      let routePreview = null
+      if (engineOut.collectedWei > 0n) {
+        assert.ok(settlementRoot !== null && settlementTree !== null, 'missing settlement root for B > 0')
+        const verifier = evmSettlement ?? (await getDefaultSettlementVerifier())
+        const rows = fills.map((r) => {
+          const entry = admitted.get(r.bidder)
+          const isRevealed = r.saltHash !== null
+          const leaf = isRevealed
+            ? settlementLeaf(v3Launch, r.commitment, r.bidder, r.amountWei, r.tokenAtoms, r.saltHash)
+            : null
+          return {
+            ...r,
+            depositWei: entry.depositWei,
+            revealed: isRevealed,
+            saltHash: r.saltHash ?? ZERO_BYTES32,
+            eligibilityPath: entry.path,
+            settlementPath: isRevealed ? settlementTree.proof(leaf) : [],
+          }
+        })
+        const batch = {
+          launchId: sessionPolicy.launchId,
+          epoch: sessionPolicy.epoch,
+          eligibilityRoot: sessionPolicy.root,
+          settlementRoot,
+          collectedWei: engineOut.collectedWei,
+          tokensOut: engineOut.tokensOut,
+          migrate: engineOut.migrated,
+        }
+        const ledger = {
+          capWei: sessionPolicy.launchCapWei,
+          bondWei: sessionPolicy.bondWei,
+          escrow: engineOut.escrow,
+          returned: engineOut.returned,
+          forfeitedWei: engineOut.forfeitedWei,
+        }
+        const evmRes = await verifier.call('settle', v3Launch.pool, batch, ledger, rows)
+        const p = engineOut.pool
+        const rounding = p.x * p.y - v3Launch.pool.x * v3Launch.pool.y
+        const expectedWords = [
+          p.x,
+          p.y,
+          p.raised,
+          p.threshold,
+          rounding,
+          engineOut.collectedWei,
+          engineOut.tokensOut,
+          engineOut.escrow,
+          engineOut.returned,
+          engineOut.forfeitedWei,
+        ]
+        assert.equal(evmRes.raw, hex(abi(...expectedWords)), 'EVM settlement verifier return mismatch')
+        settlementEvmGas = evmRes.gas
+        settlementEvmVerified = true
+        routePreview = encodePreview(sessionRoutes, batch)
+      }
+
+      // Check A3 aggregate total proof eligibility:
+      // 3 <= n <= 64, all opened, all 100% full-fill, principal refunds === 0, forfeits === 0, B === sum(a_i)
+      const principalRefunds = fills.reduce((acc, r) => acc + r.refundWei, 0n)
+      const sumDeposits = frozenOrder.reduce((acc, w) => acc + admitted.get(w).depositWei, 0n)
+      const totalProofEligible =
+        ticketCount >= 3 &&
+        ticketCount <= 64 &&
+        opened.size === ticketCount &&
+        principalRefunds === 0n &&
+        engineOut.forfeitedWei === 0n &&
+        engineOut.collectedWei > 0n &&
+        engineOut.collectedWei === sumDeposits &&
+        fills.every((r) => r.reason === 'filled' && r.amountWei === admitted.get(r.bidder).depositWei)
+
+      let totalProofSumBlind = null
+      if (totalProofEligible) {
+        let s = 0n
+        for (const w of frozenOrder) {
+          s = modQ(s + opened.get(w).blind)
+        }
+        totalProofSumBlind = s
+      }
+
+      const admittedPublic = frozenOrder.map((w) => {
+        const e = admitted.get(w)
+        return {
+          wallet: e.wallet,
+          capWei: e.capWei,
+          bidId: e.bidId,
+          statement: e.statement,
+          path: e.path,
+          proof: e.proof,
+          evmVerifyGas: e.evmVerifyGas,
+        }
+      })
+
+      phase = 'cleared'
+      finalizedResult = {
+        policyHash: P,
+        policy: sessionPolicy,
+        routes: sessionRoutes,
+        ticketRoot,
+        ticketCount,
+        admittedCount: ticketCount,
+        revealedCount: opened.size,
+        unrevealedCount: ticketCount - opened.size,
+        fills,
+        price: engineOut.price,
+        pool: engineOut.pool,
         collectedWei: engineOut.collectedWei,
         tokensOut: engineOut.tokensOut,
-        migrate: engineOut.migrated,
-      }
-      const ledger = {
-        capWei: policy.launchCapWei,
-        bondWei: policy.bondWei,
         escrow: engineOut.escrow,
         returned: engineOut.returned,
         forfeitedWei: engineOut.forfeitedWei,
+        principalRefunds,
+        migrated: engineOut.migrated,
+        settlementRoot,
+        auditedWallets,
+        settlementEvmVerified,
+        settlementEvmGas,
+        routePreview,
+        admittedPublic,
+        totalProofEligible,
+        totalProofSumBlind,
       }
-      const evmRes = await verifier.call('settle', v3Launch.pool, batch, ledger, rows)
-      const p = engineOut.pool
-      const rounding = p.x * p.y - v3Launch.pool.x * v3Launch.pool.y
-      const expectedWords = [
-        p.x,
-        p.y,
-        p.raised,
-        p.threshold,
-        rounding,
-        engineOut.collectedWei,
-        engineOut.tokensOut,
-        engineOut.escrow,
-        engineOut.returned,
-        engineOut.forfeitedWei,
-      ]
-      assert.equal(evmRes.raw, hex(abi(...expectedWords)), 'EVM settlement verifier return mismatch')
-      settlementEvmGas = evmRes.gas
-      settlementEvmVerified = true
-      routePreview = encodePreview(routes, batch)
+      return finalizedResult
+    } catch (err) {
+      phase = 'frozen'
+      throw err
     }
-
-    // Check A3 aggregate total proof eligibility:
-    // 3 <= n <= 64, all opened, all 100% full-fill, principal refunds === 0, forfeits === 0, B === sum(a_i)
-    const principalRefunds = fills.reduce((acc, r) => acc + r.refundWei, 0n)
-    const sumDeposits = frozenOrder.reduce((acc, w) => acc + admitted.get(w).depositWei, 0n)
-    const totalProofEligible =
-      ticketCount >= 3 &&
-      ticketCount <= 64 &&
-      opened.size === ticketCount &&
-      principalRefunds === 0n &&
-      engineOut.forfeitedWei === 0n &&
-      engineOut.collectedWei > 0n &&
-      engineOut.collectedWei === sumDeposits &&
-      fills.every((r) => r.reason === 'filled' && r.amountWei === admitted.get(r.bidder).depositWei)
-
-    let totalProofSumBlind = null
-    if (totalProofEligible) {
-      let s = 0n
-      for (const w of frozenOrder) {
-        s = modQ(s + opened.get(w).blind)
-      }
-      totalProofSumBlind = s
-    }
-
-    const admittedPublic = frozenOrder.map((w) => {
-      const e = admitted.get(w)
-      return {
-        wallet: e.wallet,
-        capWei: e.capWei,
-        bidId: e.bidId,
-        statement: e.statement,
-        path: e.path,
-        proof: e.proof,
-        evmVerifyGas: e.evmVerifyGas,
-      }
-    })
-
-    phase = 'cleared'
-    finalizedResult = {
-      policyHash: P,
-      policy,
-      routes,
-      ticketRoot,
-      ticketCount,
-      admittedCount: ticketCount,
-      revealedCount: opened.size,
-      unrevealedCount: ticketCount - opened.size,
-      fills,
-      price: engineOut.price,
-      pool: engineOut.pool,
-      collectedWei: engineOut.collectedWei,
-      tokensOut: engineOut.tokensOut,
-      escrow: engineOut.escrow,
-      returned: engineOut.returned,
-      forfeitedWei: engineOut.forfeitedWei,
-      principalRefunds,
-      migrated: engineOut.migrated,
-      settlementRoot,
-      auditedWallets,
-      settlementEvmVerified,
-      settlementEvmGas,
-      routePreview,
-      admittedPublic,
-      totalProofEligible,
-      totalProofSumBlind,
-    }
-    return finalizedResult
   }
 
   return {
@@ -420,7 +511,16 @@ export function createV3Session(policy, { routes = SYNTHETIC_ROUTES_V3, evmAdmis
     freeze,
     open,
     clearV3,
-    status: () => ({ phase, policyHash: P, admittedCount: admitted.size, ticketRoot, ticketCount, openedCount: opened.size }),
+    status: () => ({
+      phase,
+      policyHash: P,
+      admittedCount: admitted.size,
+      admittingInFlight: admittingWallets.size,
+      ticketRoot,
+      ticketCount,
+      openedCount: opened.size,
+      openingInFlight: openingWallets.size,
+    }),
   }
 }
 

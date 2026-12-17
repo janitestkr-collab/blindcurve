@@ -334,15 +334,86 @@ export function verifyTotalReceiptInBrowser(
   doc: ReceiptV3Document,
   mode: ScenarioMode,
   verifyAllAdmissions = false
-): { ok: boolean; reason?: string; routeDigest?: Hex; ms: number; checkedAdmissions: number } {
+): {
+  ok: boolean
+  reason?: string
+  routeDigest?: Hex
+  ms: number
+  checkedAdmissions: number
+  totalTickets: number
+} {
   const start = performance.now()
-  const sc = doc.scenarios[mode]
+  const sc = doc.scenarios?.[mode]
+  const totalTickets = Array.isArray(sc?.tickets) ? sc.tickets.length : 0
   if (!sc || !sc.fullFill) {
     return {
       ok: false,
       reason: 'Total proof inapplicable for non-full-fill batch',
       ms: 0,
       checkedAdmissions: 0,
+      totalTickets,
+    }
+  }
+
+  if (sc.mode !== mode) {
+    return {
+      ok: false,
+      reason: `Scenario mode mismatch (${sc.mode} !== ${mode})`,
+      ms: 0,
+      checkedAdmissions: 0,
+      totalTickets,
+    }
+  }
+
+  if (!sc.accounting) {
+    return {
+      ok: false,
+      reason: 'Missing scenario accounting metadata',
+      ms: 0,
+      checkedAdmissions: 0,
+      totalTickets,
+    }
+  }
+
+  let accRefunds: bigint
+  let accForfeits: bigint
+  let accCollected: bigint
+  let accTokensOut: bigint
+  let accEscrow: bigint
+  let accReturned: bigint
+  try {
+    accRefunds = BigInt(sc.accounting.principalRefundsWei)
+    accForfeits = BigInt(sc.accounting.forfeitedWei)
+    accCollected = BigInt(sc.accounting.collectedWei)
+    accTokensOut = BigInt(sc.accounting.tokensOut)
+    accEscrow = BigInt(sc.accounting.escrowWei)
+    accReturned = BigInt(sc.accounting.returnedWei)
+  } catch {
+    return {
+      ok: false,
+      reason: 'Invalid accounting numeric fields',
+      ms: 0,
+      checkedAdmissions: 0,
+      totalTickets,
+    }
+  }
+
+  if (accRefunds !== 0n) {
+    return {
+      ok: false,
+      reason: 'Total proof inapplicable: non-zero principal refunds',
+      ms: 0,
+      checkedAdmissions: 0,
+      totalTickets,
+    }
+  }
+  if (accForfeits !== 0n) {
+    return {
+      ok: false,
+      reason: 'Total proof inapplicable: non-zero forfeited bonds',
+      ms: 0,
+      checkedAdmissions: 0,
+      totalTickets,
     }
   }
 
@@ -368,6 +439,35 @@ export function verifyTotalReceiptInBrowser(
     tokensOut: BigInt(sc.batch.tokensOut),
     migrate: sc.batch.migrate,
   }
+
+  if (accCollected !== batch.collectedWei || accTokensOut !== batch.tokensOut) {
+    return {
+      ok: false,
+      reason: 'Accounting B/T mismatch with batch receipt',
+      ms: 0,
+      checkedAdmissions: 0,
+      totalTickets,
+    }
+  }
+  if (accEscrow !== accCollected + accReturned + accForfeits) {
+    return {
+      ok: false,
+      reason: 'Escrow conservation check failed',
+      ms: 0,
+      checkedAdmissions: 0,
+      totalTickets,
+    }
+  }
+  if (sc.accounting.auditedWallets !== sc.pinned.ticketCount) {
+    return {
+      ok: false,
+      reason: 'Audited wallet count mismatch with ticket count',
+      ms: 0,
+      checkedAdmissions: 0,
+      totalTickets,
+    }
+  }
+
   const tickets = sc.tickets.map((t) => ({
     statement: {
       policyHash: t.statement.policyHash,
@@ -402,6 +502,7 @@ export function verifyTotalReceiptInBrowser(
       reason: res.reason ?? 'routeDigest mismatch',
       ms,
       checkedAdmissions: res.verifiedAdmissions ?? 0,
+      totalTickets,
     }
   }
   return {
@@ -409,5 +510,6 @@ export function verifyTotalReceiptInBrowser(
     routeDigest: res.routeDigest,
     ms,
     checkedAdmissions: res.verifiedAdmissions ?? 0,
+    totalTickets,
   }
 }

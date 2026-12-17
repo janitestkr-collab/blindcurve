@@ -31,7 +31,7 @@ import {
 } from '../verification/clearV3.mjs'
 import { compileAndRun } from '../verification/evm.mjs'
 import { replayPublicBidV3 } from '../verification/replayV3.mjs'
-import { verifyReceiptFile } from '../verification/receiptV3.mjs'
+import { verifyReceiptDocument, verifyReceiptFile } from '../verification/receiptV3.mjs'
 import { proveTotalV3, verifyTotalV3 } from '../verification/totalV3.ts'
 
 const [{ contracts: v3Contracts, artifacts: v3Artifacts }, { contracts: v1Contracts }] =
@@ -143,35 +143,41 @@ test('v3 A1 | 4STOCK & MEME v3-capped 51x2 full TS+EVM admission, open, settleme
   }
 })
 
-test('v3 A1 | 3 permutations of frozen tickets produce identical settlement results', async () => {
+test('v3 A1 | 3 permutations of frozen tickets produce identical settlement results (4STOCK & MEME)', async () => {
   const baseIdx = Array.from({ length: 51 }, (_, i) => i)
   const revIdx = [...baseIdx].reverse()
   // gcd(19, 51) = 1 -> true bijection across all 51 tickets
   const permIdx = baseIdx.map((_, i) => (i * 19 + 7) % 51)
 
-  const r1 = await runV3CappedScenario('4STOCK', {
-    evmSettlement: settlementEvm,
-    order: baseIdx,
-    seedPrefix: 'perm',
-  })
-  const r2 = await runV3CappedScenario('4STOCK', {
-    evmSettlement: settlementEvm,
-    order: revIdx,
-    seedPrefix: 'perm',
-  })
-  const r3 = await runV3CappedScenario('4STOCK', {
-    evmSettlement: settlementEvm,
-    order: permIdx,
-    seedPrefix: 'perm',
-  })
+  for (const mode of ['4STOCK', 'MEME']) {
+    const r1 = await runV3CappedScenario(mode, {
+      evmSettlement: settlementEvm,
+      order: baseIdx,
+      seedPrefix: 'perm',
+    })
+    const r2 = await runV3CappedScenario(mode, {
+      evmSettlement: settlementEvm,
+      order: revIdx,
+      seedPrefix: 'perm',
+    })
+    const r3 = await runV3CappedScenario(mode, {
+      evmSettlement: settlementEvm,
+      order: permIdx,
+      seedPrefix: 'perm',
+    })
 
-  for (const other of [r2, r3]) {
-    assert.equal(other.frozen.ticketRoot, r1.frozen.ticketRoot)
-    assert.equal(other.cleared.settlementRoot, r1.cleared.settlementRoot)
-    assert.equal(other.cleared.collectedWei, r1.cleared.collectedWei)
-    assert.equal(other.cleared.tokensOut, r1.cleared.tokensOut)
-    assert.equal(other.cleared.routePreview.routeDigest, r1.cleared.routePreview.routeDigest)
-    assert.deepEqual(other.cleared.fills, r1.cleared.fills)
+    for (const other of [r2, r3]) {
+      assert.equal(other.frozen.ticketRoot, r1.frozen.ticketRoot, `${mode} ticketRoot drift`)
+      assert.equal(other.cleared.settlementRoot, r1.cleared.settlementRoot, `${mode} settlementRoot drift`)
+      assert.equal(other.cleared.collectedWei, r1.cleared.collectedWei, `${mode} collectedWei drift`)
+      assert.equal(other.cleared.tokensOut, r1.cleared.tokensOut, `${mode} tokensOut drift`)
+      assert.equal(
+        other.cleared.routePreview.routeDigest,
+        r1.cleared.routePreview.routeDigest,
+        `${mode} routeDigest drift`
+      )
+      assert.deepEqual(other.cleared.fills, r1.cleared.fills, `${mode} fills drift`)
+    }
   }
 })
 
@@ -819,4 +825,236 @@ test('v3 A3 | receipt_v3.json verifies independently on TS + EVM & negative tota
     fullFillPreconditionsMet: false,
   })
   assert.equal(partial.applicable, false)
+})
+
+test('v3 A1 [P1-1] | concurrent admit/open/clearV3 and freeze-while-admitting are atomic across async EVM awaits', async () => {
+  const { policy, members } = makeCustomPolicy('p1-1-atomic', [
+    { bidder: WALLETS[0], capWei: 200_000_000_000_000_000n },
+    { bidder: WALLETS[1], capWei: 200_000_000_000_000_000n },
+  ])
+  const amountWei = 100_000_000_000_000_000n
+  const maxPriceWei = 10n ** 12n
+  const proved0 = proveBidV3(
+    policy,
+    members[0],
+    { bidder: members[0].bidder, amountWei, maxPriceWei },
+    { drawBytes32: deterministicDraw('p1-1.m0') }
+  )
+  const proved1 = proveBidV3(
+    policy,
+    members[1],
+    { bidder: members[1].bidder, amountWei, maxPriceWei },
+    { drawBytes32: deterministicDraw('p1-1.m1') }
+  )
+
+  const session = createV3Session(policy, { evmAdmission: admissionEvm, evmSettlement: settlementEvm })
+
+  // 1. Concurrent duplicate admit for the same wallet + freeze-while-admitting + caller mutation defense
+  const mutablePublicBid = structuredClone(proved0.publicBid)
+  const pAdmitA = session.admit(members[0].bidder, mutablePublicBid, amountWei)
+  const pAdmitB = session.admit(members[0].bidder, proved0.publicBid, amountWei)
+  // Mutate caller input while EVM await is in flight
+  mutablePublicBid.statement.limitCommitment = ZERO_BYTES32
+  // Freeze while admit is in flight MUST throw
+  assert.throws(() => session.freeze(), /in flight/)
+
+  const admitResults = await Promise.allSettled([pAdmitA, pAdmitB])
+  assert.equal(admitResults.filter((r) => r.status === 'fulfilled').length, 1)
+  assert.equal(admitResults.filter((r) => r.status === 'rejected').length, 1)
+  assert.equal(session.status().admittedCount, 1)
+  assert.equal(session.status().admittingInFlight, 0)
+
+  // Rollback check: failed admit must release per-wallet in-flight lock so valid admit can succeed
+  let failOnce = true
+  const flakyAdmissionEvm = {
+    call: async (...args) => {
+      if (failOnce) {
+        failOnce = false
+        throw new Error('transient evm error')
+      }
+      return admissionEvm.call(...args)
+    },
+  }
+  const rollbackSession = createV3Session(policy, {
+    evmAdmission: flakyAdmissionEvm,
+    evmSettlement: settlementEvm,
+  })
+  await assert.rejects(() => rollbackSession.admit(members[1].bidder, proved1.publicBid, amountWei), /transient/)
+  assert.equal(rollbackSession.status().admittingInFlight, 0)
+  await rollbackSession.admit(members[1].bidder, proved1.publicBid, amountWei)
+  assert.equal(rollbackSession.status().admittedCount, 1)
+
+  const frozen = session.freeze()
+  assert.equal(frozen.ticketCount, 1)
+  assert.deepEqual(frozen.wallets, [members[0].bidder])
+  const frozenRoot = frozen.ticketRoot
+
+  // 2. Concurrent duplicate open for the same wallet + clearV3-while-opening + caller mutation defense
+  const mutableOpening = { ...proved0.opening }
+  const pOpenA = session.open(members[0].bidder, mutableOpening)
+  const pOpenB = session.open(members[0].bidder, proved0.opening)
+  mutableOpening.maxPriceWei = 1n
+  await assert.rejects(() => session.clearV3({ deadlineClosed: true }), /in flight/)
+
+  const openResults = await Promise.allSettled([pOpenA, pOpenB])
+  assert.equal(openResults.filter((r) => r.status === 'fulfilled').length, 1)
+  assert.equal(openResults.filter((r) => r.status === 'rejected').length, 1)
+  assert.equal(session.status().openedCount, 1)
+  assert.equal(session.status().openingInFlight, 0)
+
+  // 3. Concurrent duplicate clearV3 -> strictly 1 succeeds, frozen roster/count/I unchanged
+  const clearResults = await Promise.allSettled([
+    session.clearV3({ deadlineClosed: true }),
+    session.clearV3({ deadlineClosed: true }),
+  ])
+  assert.equal(clearResults.filter((r) => r.status === 'fulfilled').length, 1)
+  assert.equal(clearResults.filter((r) => r.status === 'rejected').length, 1)
+  const cleared = clearResults.find((r) => r.status === 'fulfilled').value
+  assert.equal(cleared.ticketRoot, frozenRoot)
+  assert.equal(cleared.ticketCount, 1)
+  assert.equal(cleared.fills[0].commitment, proved0.bidId)
+  assert.equal(cleared.collectedWei, amountWei)
+
+  // 4. Rollback on failed clearV3 leaves session in frozen phase for clean retry
+  let failSettleOnce = true
+  const flakySettlementEvm = {
+    call: async (...args) => {
+      if (failSettleOnce) {
+        failSettleOnce = false
+        throw new Error('transient settle failure')
+      }
+      return settlementEvm.call(...args)
+    },
+  }
+  const sRetry = createV3Session(policy, {
+    evmAdmission: admissionEvm,
+    evmSettlement: flakySettlementEvm,
+  })
+  await sRetry.admit(members[0].bidder, proved0.publicBid, amountWei)
+  sRetry.freeze()
+  await sRetry.open(members[0].bidder, proved0.opening)
+  await assert.rejects(() => sRetry.clearV3({ deadlineClosed: true }), /transient settle/)
+  assert.equal(sRetry.status().phase, 'frozen')
+  const retryCleared = await sRetry.clearV3({ deadlineClosed: true })
+  assert.equal(retryCleared.collectedWei, amountWei)
+  assert.equal(sRetry.status().phase, 'cleared')
+})
+
+test('v3 A1 [P1-2] | clearV3 rejects omitted or false deadlineClosed on unrevealed bids and forfeits only on explicit true', async () => {
+  const { policy, members } = makeCustomPolicy('p1-2-deadline', [
+    { bidder: WALLETS[0], capWei: 200_000_000_000_000_000n },
+    { bidder: WALLETS[1], capWei: 200_000_000_000_000_000n },
+  ])
+  const amountWei = 100_000_000_000_000_000n
+  const maxPriceWei = 10n ** 12n
+  const proved0 = proveBidV3(
+    policy,
+    members[0],
+    { bidder: members[0].bidder, amountWei, maxPriceWei },
+    { drawBytes32: deterministicDraw('p1-2.m0') }
+  )
+  const proved1 = proveBidV3(
+    policy,
+    members[1],
+    { bidder: members[1].bidder, amountWei, maxPriceWei },
+    { drawBytes32: deterministicDraw('p1-2.m1') }
+  )
+
+  const session = createV3Session(policy, { evmAdmission: admissionEvm, evmSettlement: settlementEvm })
+  await session.admit(members[0].bidder, proved0.publicBid, amountWei)
+  await session.admit(members[1].bidder, proved1.publicBid, amountWei)
+  session.freeze()
+  // Leave members[1] unrevealed
+  await session.open(members[0].bidder, proved0.opening)
+
+  // Omitted arguments, empty options object, and explicit false MUST ALL be rejected without forfeiting bond
+  await assert.rejects(() => session.clearV3(), /deadline/)
+  await assert.rejects(() => session.clearV3({}), /deadline/)
+  await assert.rejects(() => session.clearV3({ deadlineClosed: false }), /deadline/)
+  assert.equal(session.status().phase, 'frozen')
+
+  // Only explicit deadlineClosed === true permits refunding principal and forfeiting bond
+  const cleared = await session.clearV3({ deadlineClosed: true })
+  assert.equal(cleared.forfeitedWei, policy.bondWei)
+  assert.equal(cleared.fills[1].reason, 'unrevealed')
+  assert.equal(cleared.fills[1].refundWei, amountWei)
+})
+
+test('v3 A3 [P1-3] | verifyReceiptDocument rejects mode swap, missing mode, fullFill=false, altered pinned P/R/n, and accounting/parent tampering', async () => {
+  const realReceipt = JSON.parse(
+    readFileSync(new URL('../exports/receipt_v3.json', import.meta.url), 'utf8')
+  )
+
+  // 1. Mode swap: 4STOCK placed under MEME key (both original mode label and rewritten mode label)
+  {
+    const swappedRaw = structuredClone(realReceipt)
+    swappedRaw.scenarios.MEME = structuredClone(realReceipt.scenarios['4STOCK'])
+    await assert.rejects(() => verifyReceiptDocument(swappedRaw), /does not match key/)
+
+    const swappedRelabeled = structuredClone(realReceipt)
+    swappedRelabeled.scenarios.MEME = {
+      ...structuredClone(realReceipt.scenarios['4STOCK']),
+      mode: 'MEME',
+    }
+    await assert.rejects(() => verifyReceiptDocument(swappedRelabeled), /disagrees with independent trusted reference/)
+  }
+
+  // 2. Missing mode (only 4STOCK present, MEME deleted)
+  {
+    const missingMeme = structuredClone(realReceipt)
+    delete missingMeme.scenarios.MEME
+    await assert.rejects(() => verifyReceiptDocument(missingMeme), /missing required scenario mode: MEME/)
+  }
+
+  // 3. fullFill = false
+  {
+    const partialFlag = structuredClone(realReceipt)
+    partialFlag.scenarios['4STOCK'].fullFill = false
+    await assert.rejects(() => verifyReceiptDocument(partialFlag), /fullFill must be strictly true/)
+  }
+
+  // 4. Altered pinned P, R, and n inside untrusted receipt JSON
+  {
+    const badP = structuredClone(realReceipt)
+    badP.scenarios['4STOCK'].pinned.policyHash = ZERO_BYTES32
+    await assert.rejects(() => verifyReceiptDocument(badP), /pinned\.policyHash disagrees/)
+
+    const badR = structuredClone(realReceipt)
+    badR.scenarios['4STOCK'].pinned.ticketRoot = ZERO_BYTES32
+    await assert.rejects(() => verifyReceiptDocument(badR), /pinned\.ticketRoot disagrees/)
+
+    const badN = structuredClone(realReceipt)
+    badN.scenarios['4STOCK'].pinned.ticketCount = 50
+    await assert.rejects(() => verifyReceiptDocument(badN), /pinned\.ticketCount disagrees/)
+  }
+
+  // 5. Altered parentSha256
+  {
+    const badParent = structuredClone(realReceipt)
+    badParent.parentSha256.admissionV3 = '0'.repeat(64)
+    await assert.rejects(() => verifyReceiptDocument(badParent), /parentSha256\.admissionV3 mismatch/)
+  }
+
+  // 6. Non-zero refunds / forfeits and broken B/T accounting
+  {
+    const badRefund = structuredClone(realReceipt)
+    badRefund.scenarios['4STOCK'].accounting.principalRefundsWei = '1'
+    await assert.rejects(() => verifyReceiptDocument(badRefund), /principalRefundsWei === 0/)
+
+    const badForfeit = structuredClone(realReceipt)
+    badForfeit.scenarios['4STOCK'].accounting.forfeitedWei = '1'
+    await assert.rejects(() => verifyReceiptDocument(badForfeit), /forfeitedWei === 0/)
+
+    const badB = structuredClone(realReceipt)
+    badB.scenarios['4STOCK'].accounting.collectedWei = (
+      BigInt(badB.scenarios['4STOCK'].accounting.collectedWei) + 1n
+    ).toString()
+    await assert.rejects(() => verifyReceiptDocument(badB), /accounting\.collectedWei !== batch\.collectedWei/)
+
+    const badT = structuredClone(realReceipt)
+    badT.scenarios['4STOCK'].accounting.tokensOut = (
+      BigInt(badT.scenarios['4STOCK'].accounting.tokensOut) + 1n
+    ).toString()
+    await assert.rejects(() => verifyReceiptDocument(badT), /accounting\.tokensOut !== batch\.tokensOut/)
+  }
 })

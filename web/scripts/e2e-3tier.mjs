@@ -373,7 +373,7 @@ async function main() {
       assert(!Object.prototype.hasOwnProperty.call(v3PubDoc, forbidden), `Private field leaked in v3 export: ${forbidden}`)
     }
 
-    // Flip 1 bit on proof[0].z0 and verify BOTH TS and Browser EVM reject cleanly
+    // Flip 1 bit on proof[0].z0 and verify BOTH TS and Browser EVM reject cleanly (not EVM error/revert)
     await cdp.eval(`document.querySelector('[data-testid="v3-tamper-btn"]').click()`)
     const tamperChip = await waitForCondition(
       cdp,
@@ -381,12 +381,20 @@ async function main() {
       20000,
       'v3 1-bit tamper rejection'
     )
-    assert(
-      tamperChip.includes('1-Bit Tamper Rejected') && tamperChip.includes('TS: false'),
-      `Unexpected 1-bit tamper result: ${tamperChip}`
+    const tamperStatus = await cdp.eval(
+      `document.querySelector('[data-testid="v3-tamper-chip"]')?.getAttribute('data-tamper-status')`
     )
     if (v3Verdict.includes('TS + Browser EVM Verified')) {
-      assert(tamperChip.includes('EVM: false'), `Expected live browser EVM rejection, got: ${tamperChip}`)
+      assert(
+        tamperStatus === 'dual-rejected' &&
+          tamperChip.includes('1-Bit Tamper Rejected (TS: false, EVM: false)'),
+        `Expected clean dual rejection (not error/revert), got status=${tamperStatus}, text=${tamperChip}`
+      )
+    } else {
+      assert(
+        tamperStatus === 'unexecuted' && tamperChip.includes('TS-Only Tamper Rejected'),
+        `Expected unexecuted TS-only rejection, got status=${tamperStatus}, text=${tamperChip}`
+      )
     }
     await cdp.eval(`document.querySelector('[data-testid="v3-bid-verifier"]').scrollIntoView({ block: 'center' })`)
     await sleep(160)
@@ -512,7 +520,17 @@ async function main() {
       8000,
       'v3 total verified badge'
     )
-    assert(totalBadge.includes('Schnorr Total Verified in Browser'), `Unexpected A3 badge: ${totalBadge}`)
+    const recheckCountText = await cdp.eval(
+      `document.querySelector('[data-testid="v3-admission-recheck-count"]')?.textContent`
+    )
+    assert(
+      totalBadge.includes('Schnorr Total Verified in Browser (0/51 admissions'),
+      `Unexpected A3 badge: ${totalBadge}`
+    )
+    assert(
+      recheckCountText && recheckCountText.includes('0/51'),
+      `Missing exact admission re-check count: ${recheckCountText}`
+    )
 
     // Cap-breach test on Meme mode (0.80 BNB > 0.50 BNB cap -> clipped)
     await cdp.eval(`document.querySelector('[data-testid="cap-breach-btn"]').click()`)

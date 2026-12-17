@@ -8,11 +8,59 @@ import {
   PINNED_V1_CLEARING_SHA256,
   PINNED_V2_EVM_ZK_SHA256,
 } from './buildV3.mjs'
+import { normalizeBytes32 } from './bidV3.ts'
 import { deterministicDraw, runV3CappedScenario } from './clearV3.mjs'
 import { compileAndRun } from './evm.mjs'
 import { proveTotalV3, verifyTotalV3 } from './totalV3.ts'
 
 const DEFAULT_RECEIPT_PATH = new URL('../exports/receipt_v3.json', import.meta.url)
+const EVIDENCE_MANIFEST_PATH = new URL('../../web/src/data/evidence.json', import.meta.url)
+
+export const REQUIRED_RECEIPT_MODES = Object.freeze(['4STOCK', 'MEME'])
+
+export const PINNED_V3_ADMISSION_SHA256 =
+  'eae3a975bcd1df20e7ea3fafb925b2707e96099fe707df632f43c5094426af56'
+
+export const TRUSTED_RECEIPT_V3_REFERENCE = Object.freeze({
+  parentSha256: Object.freeze({
+    clearingProof: PINNED_V1_CLEARING_SHA256,
+    evmZkProof: PINNED_V2_EVM_ZK_SHA256,
+    admissionV3: PINNED_V3_ADMISSION_SHA256,
+  }),
+  scenarios: Object.freeze({
+    '4STOCK': Object.freeze({
+      policyHash: '0x2af1af723cc7d241f71a5b6810a528047b3c00a11751f3d7d6e4ea1c88a0adc2',
+      ticketRoot: '0x742255662121371347bd1e862464f4ea34fb0b445fe4f237ce6f72b5273bbf0e',
+      ticketCount: 51,
+    }),
+    MEME: Object.freeze({
+      policyHash: '0xe598be2670935d7e06a83afbaf73ad5cf3926aee0751668c6d835797c94df18b',
+      ticketRoot: '0x8d160e694c095c86f8416234d5b321f2f15b4b3fcf3520206b1271aff8d55456',
+      ticketCount: 51,
+    }),
+  }),
+})
+
+export function loadTrustedReceiptV3Reference() {
+  const manifest = JSON.parse(readFileSync(EVIDENCE_MANIFEST_PATH, 'utf8'))
+  assert.equal(manifest.schema, 'BlindCurve/EvidenceManifest/1', 'trusted manifest schema mismatch')
+  assert.equal(
+    manifest.artifacts?.clearingProof?.sha256,
+    TRUSTED_RECEIPT_V3_REFERENCE.parentSha256.clearingProof,
+    'trusted manifest v1 clearingProof SHA mismatch'
+  )
+  assert.equal(
+    manifest.artifacts?.evmZkProof?.sha256,
+    TRUSTED_RECEIPT_V3_REFERENCE.parentSha256.evmZkProof,
+    'trusted manifest v2 evmZkProof SHA mismatch'
+  )
+  assert.equal(
+    manifest.artifacts?.admissionV3?.sha256,
+    TRUSTED_RECEIPT_V3_REFERENCE.parentSha256.admissionV3,
+    'trusted manifest v3 admissionV3 SHA mismatch'
+  )
+  return TRUSTED_RECEIPT_V3_REFERENCE
+}
 
 function serializePoint(pt) {
   return { x: pt.x.toString(), y: pt.y.toString() }
@@ -343,28 +391,163 @@ function assertNoPrivateLeak(value, path = 'root') {
   }
 }
 
-export async function verifyReceiptFile(filePath = DEFAULT_RECEIPT_PATH, { pinnedContexts = null } = {}) {
-  const raw = readFileSync(filePath, 'utf8')
-  const fileSha256 = sha256(raw)
-  const doc = JSON.parse(raw)
+let cachedVerifyContractsPromise = null
+async function getVerifyContracts() {
+  if (!cachedVerifyContractsPromise) {
+    cachedVerifyContractsPromise = Promise.all([
+      compileV3Contracts(['BlindCurveAdmissionV3.sol', 'BlindCurveTotalV3.sol']),
+      compileAndRun(),
+    ]).then(([{ contracts: v3Contracts }, { contracts: v1Contracts }]) => ({
+      admissionContract: v3Contracts.BlindCurveAdmissionV3,
+      totalContract: v3Contracts.BlindCurveTotalV3,
+      hookContract: v1Contracts.BlindCurveHook,
+    }))
+  }
+  return cachedVerifyContractsPromise
+}
+
+function parseStrictNonNegativeBigInt(val, label) {
+  assert.ok(typeof val === 'string' && /^\d+$/.test(val), `invalid ${label}`)
+  return BigInt(val)
+}
+
+export async function verifyReceiptDocument(
+  doc,
+  {
+    pinnedContexts = null,
+    expectedParentSha256 = null,
+    requiredModes = REQUIRED_RECEIPT_MODES,
+    fileSha256 = null,
+  } = {}
+) {
+  assert.ok(doc && typeof doc === 'object' && !Array.isArray(doc), 'receipt must be an object')
   assert.equal(doc.version, 'BlindCurve/ReceiptV3/1', 'unexpected receipt version')
   assertNoPrivateLeak(doc)
 
-  const [{ contracts: v3Contracts }, { contracts: v1Contracts }] = await Promise.all([
-    compileV3Contracts(['BlindCurveAdmissionV3.sol', 'BlindCurveTotalV3.sol']),
-    compileAndRun(),
-  ])
-  const admissionContract = v3Contracts.BlindCurveAdmissionV3
-  const totalContract = v3Contracts.BlindCurveTotalV3
-  const hookContract = v1Contracts.BlindCurveHook
+  const trustedRef = loadTrustedReceiptV3Reference()
+  const trustedParents = expectedParentSha256 ?? trustedRef.parentSha256
+  const trustedPins = pinnedContexts ?? trustedRef.scenarios
 
-  const summary = { fileSha256, scenarios: {} }
-  const modeEntries = Object.entries(doc.scenarios ?? {})
-  assert.ok(modeEntries.length > 0, 'receipt contains no scenarios')
+  assert.ok(
+    doc.parentSha256 && typeof doc.parentSha256 === 'object',
+    'receipt missing parentSha256 block'
+  )
+  assert.equal(
+    doc.parentSha256.clearingProof,
+    trustedParents.clearingProof,
+    'parentSha256.clearingProof mismatch against trusted reference'
+  )
+  assert.equal(
+    doc.parentSha256.evmZkProof,
+    trustedParents.evmZkProof,
+    'parentSha256.evmZkProof mismatch against trusted reference'
+  )
+  assert.equal(
+    doc.parentSha256.admissionV3,
+    trustedParents.admissionV3,
+    'parentSha256.admissionV3 mismatch against trusted reference'
+  )
 
-  for (const [mode, sc] of modeEntries) {
+  const scenariosObj = doc.scenarios
+  assert.ok(
+    scenariosObj && typeof scenariosObj === 'object' && !Array.isArray(scenariosObj),
+    'receipt contains no scenarios'
+  )
+  const presentModes = Object.keys(scenariosObj)
+  assert.ok(presentModes.length > 0, 'receipt contains no scenarios')
+  for (const reqMode of requiredModes) {
+    assert.ok(
+      Object.prototype.hasOwnProperty.call(scenariosObj, reqMode),
+      `receipt missing required scenario mode: ${reqMode}`
+    )
+  }
+  for (const presentMode of presentModes) {
+    assert.ok(
+      requiredModes.includes(presentMode),
+      `receipt contains unexpected scenario mode: ${presentMode}`
+    )
+  }
+
+  const prepared = []
+
+  // Pass 1: Fail-fast validation of mode identity, fullFill, independent trusted pins,
+  // and full-fill accounting invariants across ALL required modes before heavy EVM replay.
+  for (const mode of requiredModes) {
+    const sc = scenariosObj[mode]
+    assert.ok(sc && typeof sc === 'object', `[${mode}] scenario missing or invalid`)
+    assert.equal(sc.mode, mode, `[${mode}] internal scenario mode "${sc.mode}" does not match key "${mode}"`)
+    assert.equal(sc.fullFill, true, `[${mode}] receipt fullFill must be strictly true`)
+
+    // NEVER trust sc.pinned from the untrusted receipt JSON as verification authority.
+    const trustedPinned = trustedPins?.[mode]
+    assert.ok(
+      trustedPinned &&
+        typeof trustedPinned.policyHash === 'string' &&
+        typeof trustedPinned.ticketRoot === 'string' &&
+        Number.isSafeInteger(trustedPinned.ticketCount),
+      `[${mode}] missing independent trusted pinned context`
+    )
+    const pinned = {
+      policyHash: normalizeBytes32(trustedPinned.policyHash),
+      ticketRoot: normalizeBytes32(trustedPinned.ticketRoot),
+      ticketCount: trustedPinned.ticketCount,
+    }
+
+    // Verify untrusted sc.pinned fields also exactly match independent trusted reference.
+    assert.ok(sc.pinned && typeof sc.pinned === 'object', `[${mode}] receipt missing pinned metadata`)
+    assert.equal(
+      normalizeBytes32(sc.pinned.policyHash),
+      pinned.policyHash,
+      `[${mode}] receipt pinned.policyHash disagrees with independent trusted reference`
+    )
+    assert.equal(
+      normalizeBytes32(sc.pinned.ticketRoot),
+      pinned.ticketRoot,
+      `[${mode}] receipt pinned.ticketRoot disagrees with independent trusted reference`
+    )
+    assert.equal(
+      sc.pinned.ticketCount,
+      pinned.ticketCount,
+      `[${mode}] receipt pinned.ticketCount disagrees with independent trusted reference`
+    )
+
     const policy = deserializePolicy(sc.policy)
     const batch = deserializeBatch(sc.batch)
+    assert.ok(Array.isArray(sc.tickets), `[${mode}] tickets must be an array`)
+    assert.equal(sc.tickets.length, pinned.ticketCount, `[${mode}] tickets length mismatch`)
+
+    // Enforce exact full-fill accounting (0 refunds, 0 forfeits, exact B/T, escrow conservation).
+    assert.ok(sc.accounting && typeof sc.accounting === 'object', `[${mode}] missing accounting block`)
+    const accCollected = parseStrictNonNegativeBigInt(sc.accounting.collectedWei, `${mode}.accounting.collectedWei`)
+    const accTokensOut = parseStrictNonNegativeBigInt(sc.accounting.tokensOut, `${mode}.accounting.tokensOut`)
+    const accEscrow = parseStrictNonNegativeBigInt(sc.accounting.escrowWei, `${mode}.accounting.escrowWei`)
+    const accReturned = parseStrictNonNegativeBigInt(sc.accounting.returnedWei, `${mode}.accounting.returnedWei`)
+    const accForfeited = parseStrictNonNegativeBigInt(sc.accounting.forfeitedWei, `${mode}.accounting.forfeitedWei`)
+    const accRefunds = parseStrictNonNegativeBigInt(
+      sc.accounting.principalRefundsWei,
+      `${mode}.accounting.principalRefundsWei`
+    )
+
+    assert.equal(accRefunds, 0n, `[${mode}] full-fill receipt requires principalRefundsWei === 0`)
+    assert.equal(accForfeited, 0n, `[${mode}] full-fill receipt requires forfeitedWei === 0`)
+    assert.equal(accCollected, batch.collectedWei, `[${mode}] accounting.collectedWei !== batch.collectedWei`)
+    assert.equal(accTokensOut, batch.tokensOut, `[${mode}] accounting.tokensOut !== batch.tokensOut`)
+    assert.equal(
+      sc.accounting.auditedWallets,
+      pinned.ticketCount,
+      `[${mode}] accounting.auditedWallets !== ticketCount`
+    )
+    assert.equal(
+      accEscrow,
+      accCollected + accReturned + accForfeited,
+      `[${mode}] escrow conservation failed`
+    )
+    assert.equal(
+      accReturned,
+      BigInt(pinned.ticketCount) * policy.bondWei,
+      `[${mode}] returnedWei must equal n * bondWei under 0 refunds / 0 forfeits`
+    )
+
     const tickets = sc.tickets.map((t) => ({
       statement: deserializeStatement(t.statement),
       path: t.path,
@@ -374,8 +557,15 @@ export async function verifyReceiptFile(filePath = DEFAULT_RECEIPT_PATH, { pinne
       A: deserializePoint(sc.totalProof.A),
       z: BigInt(sc.totalProof.z),
     }
-    const pinned = pinnedContexts?.[mode] ?? sc.pinned
 
+    prepared.push({ mode, sc, pinned, policy, batch, tickets, totalProof })
+  }
+
+  const { admissionContract, totalContract, hookContract } = await getVerifyContracts()
+  const summary = { fileSha256, scenarios: {} }
+
+  // Pass 2: Full independent TS + EVM cryptographic verification for every mode and ticket.
+  for (const { mode, sc, pinned, policy, batch, tickets, totalProof } of prepared) {
     // 1. Independent TS verification of ALL admission proofs + R + sum(C) + quote + routeDigest + Schnorr total
     const tsRes = verifyTotalV3(pinned, policy, sc.routes, batch, tickets, totalProof, {
       verifyAdmissions: true,
@@ -430,6 +620,13 @@ export async function verifyReceiptFile(filePath = DEFAULT_RECEIPT_PATH, { pinne
   }
 
   return summary
+}
+
+export async function verifyReceiptFile(filePath = DEFAULT_RECEIPT_PATH, options = {}) {
+  const raw = readFileSync(filePath, 'utf8')
+  const fileSha256 = sha256(raw)
+  const doc = JSON.parse(raw)
+  return verifyReceiptDocument(doc, { ...options, fileSha256 })
 }
 
 if (import.meta.main) {

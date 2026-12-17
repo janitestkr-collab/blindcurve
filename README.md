@@ -54,7 +54,7 @@ BlindCurve combines three strictly separated, verifiable layers—every artifact
 | **1. Privacy & Threat Model** | **30%** | Unified v3 single Pedersen amount commitment `C = aG + rH` + price-only `D` + mandatory `admit → freeze → open → clearV3`, 4-actor visibility matrix, per-replay `HKDF-SHA256` + `AES-256-GCM` compliance envelopes, and explicit operator trust boundaries. | `core/verification/{bidV3.ts,clearV3.mjs}`, `core/contracts/BlindCurveAdmissionV3.sol`, [`THREAT_MODEL_REPORT.md`](./core/exports/THREAT_MODEL_REPORT.md) |
 | **2. Ecosystem Fit (Four.meme & BNB Chain)** | **25%** | Proposed local OpenFour Hub 6-module adapter (`Token`, `Vault`, `Curve`, `Trade`, `Migration`, `CustomData`) preserving existing `BlindCurveHook.preview` (`0xebad61de`) ABI plus `BlindCurveTotalV3.sol` public full-fill total receipt on BSC Chain ID `56`. | `core/contracts/{BlindCurveHook,BlindCurveTotalV3}.sol`, `core/verification/{totalV3.ts,receiptV3.mjs}` |
 | **3. Innovation** | **20%** | Single amount commitment carried end-to-end from admission to settlement, public Schnorr aggregate total proof (`sum(C_i) - B*G = s*H`) issued strictly on 100% full-fill batches (`3 <= n <= 64`), exact `BigInt` constant-product batch clearing, and order-invariant Hamilton apportionment. | `core/src/curve.ts`, `core/verification/{bidV3.ts,totalV3.ts,clearV3.mjs}` |
-| **4. Execution, Tests & Security** | **15%** | **`50/50` core tests** (`30` v1 engine + `11` v2 EVM/ZK + `9` v3 unified/total) + **`29/29` web tests** = **`79/79` automated tests** (separate from `102` v2 ABI parity checks and `102` v3 admission checks), `core/scripts/check-release.mjs` SHA lock, Hallmark `sloplint` `0 FAIL / 0 WARN`, and live Chrome 3-tier E2E. | `core/test/{engine,evm,v3}.test.mjs`, `web/src/test/blindcurve.test.tsx`, `web/scripts/e2e-3tier.mjs`, `core/scripts/check-release.mjs` |
+| **4. Execution, Tests & Security** | **15%** | **`53/53` core tests** (`30` v1 engine + `11` v2 EVM/ZK + `12` v3 unified/total) + **`32/32` web tests** = **`85/85` automated tests** (separate from `102` v2 ABI parity checks and `102` v3 admission checks), `core/scripts/check-release.mjs` SHA lock, Hallmark `sloplint` `0 FAIL / 0 WARN`, and live Chrome 3-tier E2E. | `core/test/{engine,evm,v3}.test.mjs`, `web/src/test/blindcurve.test.tsx`, `web/scripts/e2e-3tier.mjs`, `core/scripts/check-release.mjs` |
 | **5. User Experience** | **10%** | Daylight clinical studio (`4STOCK` / `Meme` / `OpenFour 6-Module`), live sniper attack vs uniform curve replay, **interactive browser Web Worker v3 BN254 ZK + EthereumJS EVM 1-bit tamper verifier** (with public-only JSON export + CLI replay), and OpenFour `BlindCurveTotalV3` browser Schnorr verification. | [`DESIGN.md`](./DESIGN.md), `web/src/components/{BidVerifier,OpenFourPipeline,AuditProofDialog}.tsx`, `web/src/workers/admission.worker.ts` |
 
 ---
@@ -91,7 +91,7 @@ BlindCurve combines three strictly separated, verifiable layers—every artifact
 **Prerequisites:** Node.js `>= 22.18` (verified on Node `24.18.0`) and `npm`.
 
 ```bash
-# 1. Cryptographic core (v1 + v2 + v3): 50/50 tests + deterministic exports + release lock
+# 1. Cryptographic core (v1 + v2 + v3): 53/53 tests + deterministic exports + release lock
 cd core
 npx tsc --noEmit
 npm run build
@@ -101,7 +101,7 @@ node verification/buildV3.mjs --check
 node verification/receiptV3.mjs verify
 node scripts/check-release.mjs
 
-# 2. Web studio: 29/29 tests + production bundle (base: './') + live Chrome 3-tier E2E
+# 2. Web studio: 32/32 tests + production bundle (base: './') + live Chrome 3-tier E2E
 cd ../web
 npx tsc --noEmit
 npm test
@@ -116,7 +116,7 @@ node scripts/e2e-3tier.mjs
 In full compliance with the Four.meme track disclosure rules, simulated and non-production boundaries are explicitly stated below:
 
 1. **Offline Synthetic Simulation & Local EVM Gas Only:** All replays and Solidity executions run locally on deterministic synthetic fixtures scoped to BSC Chain ID `56` using EthereumJS `10.1.3` (Cancun hardfork, warm `0x06`/`0x07` precompiles). No live mainnet/testnet RPC, real BNB/token transfer, transaction base gas, calldata gas, protocol fees, or KYC decisioning is executed.
-2. **Public Inputs & Synthetic Fixture Secrecy:** Public admission inputs include wallet address, tier cap, and Merkle path. Deterministic fixture seeds/salts in `clearing_proof.json`, `evm_zk_proof.json`, and `receipt_v3.json` are public for byte-for-byte reproducibility and provide no operational secrecy (the interactive prover defaults to fresh `crypto.getRandomValues` entropy).
+2. **Public Inputs & Synthetic Fixture Secrecy:** Public admission inputs include wallet address, tier cap, and Merkle path. Deterministic synthetic replay seeds and salts live in public fixture code (`core/src/fixture.ts` and `core/verification/clearV3.mjs`) rather than inside exported public JSON files (`clearing_proof.json`, `evm_zk_proof.json`, and `receipt_v3.json` contain zero raw seeds/salts, blinds, or private openings); because the fixture code is public for byte-for-byte reproducibility, synthetic fixtures provide no operational secrecy (the interactive prover defaults to fresh `crypto.getRandomValues` entropy).
 3. **Proposed Local OpenFour Adapter:** `BlindCurveHook.sol`, `BlindCurveSettlementVerifier.sol`, `BlindCurveBidProof.sol`, `BlindCurveAdmissionV3.sol`, and `BlindCurveTotalV3.sol` compile cleanly with `solc 0.8.30` (Cancun, optimizer 200) and execute on local EthereumJS EVM with synthetic module addresses and no custody. Official OpenFour Hub ABI tuples, selectors, call permissions, fees, and migration contracts must be verified against a pinned official deployment prior to on-chain integration.
 4. **Operator Trust Boundary & Unaudited Experimental Cryptography:** During reveal and clearing, the launchpad operator sees plaintext bids, salts, and price limits and is trusted for liveness, censorship resistance, completeness, and symmetric view-key custody. External authentication, private transport, and escrow custody are assumed outside this repository. BN254 v2/v3 range and aggregate total proofs are unaudited experimental cryptography.
 5. **What the Total Proof Does and Does Not Prove:** `BlindCurveTotalV3` proves only that the sum of committed amounts in the frozen roster equals collected `B` under 100% full-fill (`0` refunds, `0` forfeits). It does not prove individual limit-price satisfaction, on-chain transfers, or off-roster omission; knowing `B` and `n - 1` individual amounts reveals the remaining participant's amount.

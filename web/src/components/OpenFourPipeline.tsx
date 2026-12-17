@@ -49,13 +49,16 @@ export function OpenFourPipeline({
     ok: boolean
     ms: number
     checkedAdmissions: number
+    totalTickets: number
     reason?: string
   } | null>(null)
+  const [exportedFilename, setExportedFilename] = useState<string | null>(null)
   const [receiptExportNote, setReceiptExportNote] = useState<string | null>(null)
 
   if (trackedMode !== scenario.mode) {
     setTrackedMode(scenario.mode)
     setTotalCheck(null)
+    setExportedFilename(null)
     setReceiptExportNote(null)
   }
 
@@ -94,6 +97,7 @@ export function OpenFourPipeline({
       ok: res.ok,
       ms: res.ms,
       checkedAdmissions: res.checkedAdmissions,
+      totalTickets: res.totalTickets,
       reason: res.reason,
     })
   }
@@ -102,9 +106,10 @@ export function OpenFourPipeline({
     if (!v3Evidence || v3Evidence.status !== 'verified' || !v3Evidence.receiptRaw) return
     const filename = 'receipt_v3.json'
     const ok = triggerFileDownload(filename, v3Evidence.receiptRaw, 'application/json;charset=utf-8')
+    setExportedFilename(ok ? filename : null)
     setReceiptExportNote(
       ok
-        ? `Prepared download: ${filename}. Verify offline: node core/verification/receiptV3.mjs verify`
+        ? `Prepared download: ${filename}. Verify downloaded file (all ${v3Scenario?.pinned.ticketCount ?? 51} admissions + total): node core/verification/receiptV3.mjs verify ${filename}`
         : 'Browser file download is unavailable in this environment.'
     )
   }
@@ -206,7 +211,7 @@ export function OpenFourPipeline({
                         ? 'Total Proof Inapplicable (Partial Fill)'
                         : totalCheck
                           ? totalCheck.ok
-                            ? `Schnorr Total Verified in Browser (${totalCheck.ms} ms)`
+                            ? `Schnorr Total Verified in Browser (${totalCheck.checkedAdmissions}/${totalCheck.totalTickets} admissions, ${totalCheck.ms} ms)`
                             : `Verification Failed: ${totalCheck.reason}`
                           : `100% Full-Fill Receipt Locked (n=${v3Scenario.pinned.ticketCount})`}
                     </span>
@@ -214,6 +219,10 @@ export function OpenFourPipeline({
                 </div>
 
                 <div className="verifier-result-actions">
+                  <span className="verifier-meta-code" data-testid="v3-admission-recheck-count">
+                    Admissions re-checked: {totalCheck ? totalCheck.checkedAdmissions : 0}/
+                    {totalCheck ? totalCheck.totalTickets : v3Scenario.pinned.ticketCount}
+                  </span>
                   <button
                     type="button"
                     className="subtle-action-btn"
@@ -253,7 +262,9 @@ export function OpenFourPipeline({
                 </div>
                 <div className="hook-kv">
                   <span className="hook-key">Independent Offline CLI Replay</span>
-                  <code className="hook-code">node core/verification/receiptV3.mjs verify</code>
+                  <code className="hook-code" data-testid="v3-receipt-cli-cmd">
+                    node core/verification/receiptV3.mjs verify {exportedFilename ?? 'core/exports/receipt_v3.json'}
+                  </code>
                 </div>
               </div>
 
