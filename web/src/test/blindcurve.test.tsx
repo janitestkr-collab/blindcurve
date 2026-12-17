@@ -1032,7 +1032,7 @@ describe('BlindCurve SSOT, Crypto, Math & Audit Hygiene', () => {
     }
   })
 
-  it('31. [P2-2] clears stale proof immediately on re-generation, locks Copy/Export while pending, and surfaces worker timeout explicitly', async () => {
+  it('31. [P2-2] clears stale proof immediately on re-generation, locks Copy/Export while pending, surfaces worker timeout explicitly, and isolates per-request timers across mode switches', async () => {
     const bundle = buildInteractiveV3Policy('4STOCK', 'standard')
     const mockPublicDoc = {
       version: 'BlindCurve/PublicBidV3/1' as const,
@@ -1142,6 +1142,102 @@ describe('BlindCurve SSOT, Crypto, Math & Audit Hygiene', () => {
         { timeout: 2000 }
       )
       expect(screen.queryByTestId('v3-proof-result')).not.toBeInTheDocument()
+      cleanup()
+
+      // 4. Cross-mode stale-response regression: start 4STOCK request A (pending), switch to MEME and start
+      //    request B (never replies), deliver delayed response for A -> B MUST still time out and re-enable button.
+      let activeWorker: MockModeSwitchWorker | null = null
+      const postedRequests: Array<{ type: string; requestId: number }> = []
+      class MockModeSwitchWorker {
+        private listeners = new Map<string, Set<(ev: unknown) => void>>()
+        constructor() {
+          activeWorker = this
+        }
+        addEventListener(type: string, cb: (ev: unknown) => void) {
+          if (!this.listeners.has(type)) this.listeners.set(type, new Set())
+          this.listeners.get(type)!.add(cb)
+        }
+        removeEventListener(type: string, cb: (ev: unknown) => void) {
+          this.listeners.get(type)?.delete(cb)
+        }
+        listenerCount(type: string) {
+          return this.listeners.get(type)?.size ?? 0
+        }
+        terminate() {
+          this.listeners.clear()
+        }
+        postMessage(req: { type: string; requestId: number }) {
+          postedRequests.push(req)
+        }
+        emitMessage(data: unknown) {
+          for (const cb of Array.from(this.listeners.get('message') ?? [])) {
+            cb({ data })
+          }
+        }
+      }
+
+      vi.stubGlobal('Worker', MockModeSwitchWorker)
+      const { rerender } = render(<BidVerifier mode="4STOCK" workerTimeoutMs={100} />)
+
+      // Start 4STOCK request A (pending)
+      fireEvent.click(screen.getByTestId('v3-prove-btn'))
+      expect(screen.getByTestId('v3-prove-btn')).toBeDisabled()
+      expect(postedRequests).toHaveLength(1)
+      const requestA = postedRequests[0]
+      expect(activeWorker).not.toBeNull()
+      expect(activeWorker!.listenerCount('message')).toBe(1)
+
+      // Switch to MEME: prior listener for A MUST be removed immediately
+      rerender(<BidVerifier mode="MEME" workerTimeoutMs={100} />)
+      expect(activeWorker!.listenerCount('message')).toBe(0)
+      expect(screen.getByTestId('v3-prove-btn')).toBeEnabled()
+
+      // Start MEME request B (never replies)
+      fireEvent.click(screen.getByTestId('v3-prove-btn'))
+      expect(screen.getByTestId('v3-prove-btn')).toBeDisabled()
+      expect(postedRequests).toHaveLength(2)
+      expect(activeWorker!.listenerCount('message')).toBe(1)
+
+      // Deliver delayed response for stale request A while B is pending
+      await act(async () => {
+        activeWorker!.emitMessage({
+          type: 'proveAndVerifyResult',
+          requestId: requestA.requestId,
+          ok: true,
+          proveMs: 9.0,
+          partCount: 8,
+          publicDoc: mockPublicDoc,
+          exportJson: JSON.stringify(mockPublicDoc),
+          verification: {
+            ok: true,
+            selectorMatches: true,
+            calldataMatchesReencode: true,
+            policyMatches: true,
+            bidIdMatches: true,
+            tsValid: true,
+            tsMs: 2.0,
+            evmStatus: 'verified',
+            evmValid: true,
+            evmGas: 350_000,
+            evmMs: 11.0,
+            evmError: null,
+            calldataBytes: 2436,
+            calldataKeccak: ('0x' + '66'.repeat(32)) as `0x${string}`,
+            runtimeSha256: 'bb'.repeat(32),
+          },
+        })
+      })
+
+      // Request B MUST NOT display stale proof A and MUST still time out cleanly & re-enable button
+      expect(screen.queryByTestId('v3-proof-result')).not.toBeInTheDocument()
+      await waitFor(
+        () => {
+          expect(screen.getByTestId('v3-helper-slot')).toHaveTextContent('Worker timed out')
+        },
+        { timeout: 2000 }
+      )
+      expect(screen.getByTestId('v3-prove-btn')).toBeEnabled()
+      expect(screen.queryByTestId('v3-proof-result')).not.toBeInTheDocument()
     } finally {
       vi.stubGlobal('Worker', origWorker)
     }
@@ -1190,6 +1286,14 @@ describe('BlindCurve SSOT, Crypto, Math & Audit Hygiene', () => {
       expect(screen.getByTestId('v3-receipt-cli-cmd')).toHaveTextContent(
         'node core/verification/receiptV3.mjs verify receipt_v3.json'
       )
+      const exportNote = screen.getByTestId('v3-receipt-export-note')
+      expect(exportNote).toHaveTextContent(
+        '51 admissions per mode (102 total admissions + 2 total proofs)'
+      )
+      expect(exportNote).toHaveTextContent(
+        'node core/verification/receiptV3.mjs verify receipt_v3.json'
+      )
+      expect(exportNote).not.toHaveTextContent('all 51 admissions + total')
     } finally {
       URL.createObjectURL = origCreateObjectURL
       URL.revokeObjectURL = origRevokeObjectURL

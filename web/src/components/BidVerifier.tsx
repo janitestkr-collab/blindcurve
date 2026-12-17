@@ -130,12 +130,13 @@ export function BidVerifier({
 
   const guardRef = useRef(createMonotonicGuard())
   const workerRef = useRef<Worker | null>(null)
-  const activeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const activeCleanupsRef = useRef<Set<() => void>>(new Set())
 
-  const clearActiveTimer = () => {
-    if (activeTimerRef.current !== null) {
-      clearTimeout(activeTimerRef.current)
-      activeTimerRef.current = null
+  const abortInFlightRequests = () => {
+    const cleanups = Array.from(activeCleanupsRef.current)
+    activeCleanupsRef.current.clear()
+    for (const cancel of cleanups) {
+      cancel()
     }
   }
 
@@ -168,14 +169,21 @@ export function BidVerifier({
   useEffect(() => {
     return () => {
       guardRef.current.invalidate()
-      clearActiveTimer()
+      abortInFlightRequests()
+    }
+  }, [mode])
+
+  useEffect(() => {
+    return () => {
+      guardRef.current.invalidate()
+      abortInFlightRequests()
       resetWorker()
     }
   }, [])
 
   const clearPreviousResults = () => {
     guardRef.current.invalidate()
-    clearActiveTimer()
+    abortInFlightRequests()
     setBusy('idle')
     setProofState(null)
     setTamperState(null)
@@ -184,7 +192,7 @@ export function BidVerifier({
   }
 
   const dispatchWorker = async (req: WorkerRequest): Promise<WorkerResponse> => {
-    clearActiveTimer()
+    abortInFlightRequests()
     const timeoutLabel =
       workerTimeoutMs >= 1000
         ? `${Math.round(workerTimeoutMs / 1000)}s`
@@ -200,10 +208,18 @@ export function BidVerifier({
       const w = workerRef.current
       return new Promise<WorkerResponse>((resolve) => {
         let settled = false
+        let localTimer: ReturnType<typeof setTimeout> | null = null
+        const clearLocalTimer = () => {
+          if (localTimer !== null) {
+            clearTimeout(localTimer)
+            localTimer = null
+          }
+        }
         const cleanup = () => {
           w.removeEventListener('message', onMessage)
           w.removeEventListener('error', onError)
-          clearActiveTimer()
+          clearLocalTimer()
+          activeCleanupsRef.current.delete(cancel)
         }
         const finish = (resp: WorkerResponse) => {
           if (settled) return
@@ -211,20 +227,32 @@ export function BidVerifier({
           cleanup()
           resolve(resp)
         }
+        const cancel = () => {
+          finish({
+            type: 'error',
+            requestId: req.requestId,
+            error: 'Worker request cancelled',
+          })
+        }
         const onMessage = (ev: MessageEvent<WorkerResponse>) => {
           if (!ev.data || ev.data.requestId !== req.requestId) return
           finish(ev.data)
         }
         const onError = (err: ErrorEvent) => {
-          resetWorker()
+          if (workerRef.current === w) {
+            resetWorker()
+          }
           finish({
             type: 'error',
             requestId: req.requestId,
             error: err.message || 'Worker execution error',
           })
         }
-        activeTimerRef.current = setTimeout(() => {
-          resetWorker()
+        activeCleanupsRef.current.add(cancel)
+        localTimer = setTimeout(() => {
+          if (workerRef.current === w) {
+            resetWorker()
+          }
           finish({
             type: 'error',
             requestId: req.requestId,
@@ -240,13 +268,39 @@ export function BidVerifier({
     }
 
     const { handleWorkerRequest } = await import('../workers/admission.worker')
+    if (!guardRef.current.isCurrent(req.requestId)) {
+      return {
+        type: 'error',
+        requestId: req.requestId,
+        error: 'Worker request cancelled',
+      }
+    }
     return new Promise<WorkerResponse>((resolve) => {
       let settled = false
-      activeTimerRef.current = setTimeout(() => {
+      let localTimer: ReturnType<typeof setTimeout> | null = null
+      const clearLocalTimer = () => {
+        if (localTimer !== null) {
+          clearTimeout(localTimer)
+          localTimer = null
+        }
+      }
+      const finish = (resp: WorkerResponse) => {
         if (settled) return
         settled = true
-        clearActiveTimer()
-        resolve({
+        clearLocalTimer()
+        activeCleanupsRef.current.delete(cancel)
+        resolve(resp)
+      }
+      const cancel = () => {
+        finish({
+          type: 'error',
+          requestId: req.requestId,
+          error: 'Worker request cancelled',
+        })
+      }
+      activeCleanupsRef.current.add(cancel)
+      localTimer = setTimeout(() => {
+        finish({
           type: 'error',
           requestId: req.requestId,
           error: `Worker timed out after ${timeoutLabel}`,
@@ -255,16 +309,10 @@ export function BidVerifier({
       }, workerTimeoutMs)
       void handleWorkerRequest(req).then(
         (resp) => {
-          if (settled) return
-          settled = true
-          clearActiveTimer()
-          resolve(resp)
+          finish(resp)
         },
         (err: unknown) => {
-          if (settled) return
-          settled = true
-          clearActiveTimer()
-          resolve({
+          finish({
             type: 'error',
             requestId: req.requestId,
             error: err instanceof Error ? err.message : 'Worker execution failed',

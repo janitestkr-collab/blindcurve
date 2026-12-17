@@ -103,13 +103,17 @@ export function OpenFourPipeline({
   }
 
   const handleExportReceiptV3 = () => {
-    if (!v3Evidence || v3Evidence.status !== 'verified' || !v3Evidence.receiptRaw) return
+    if (!v3Evidence || v3Evidence.status !== 'verified' || !v3Evidence.receiptRaw || !v3Evidence.receiptDoc) return
     const filename = 'receipt_v3.json'
     const ok = triggerFileDownload(filename, v3Evidence.receiptRaw, 'application/json;charset=utf-8')
+    const allScenarios = Object.values(v3Evidence.receiptDoc.scenarios)
+    const perModeCount = v3Scenario?.pinned.ticketCount ?? 51
+    const totalAdmissions = allScenarios.reduce((sum, s) => sum + s.pinned.ticketCount, 0)
+    const totalProofCount = allScenarios.length
     setExportedFilename(ok ? filename : null)
     setReceiptExportNote(
       ok
-        ? `Prepared download: ${filename}. Verify downloaded file (all ${v3Scenario?.pinned.ticketCount ?? 51} admissions + total): node core/verification/receiptV3.mjs verify ${filename}`
+        ? `Prepared download: ${filename}. Verify downloaded file for ${perModeCount} admissions per mode (${totalAdmissions} total admissions + ${totalProofCount} total proofs): node core/verification/receiptV3.mjs verify ${filename}`
         : 'Browser file download is unavailable in this environment.'
     )
   }
@@ -268,7 +272,7 @@ export function OpenFourPipeline({
                 </div>
               </div>
 
-              <p className="verifier-export-note">
+              <p className="verifier-export-note" data-testid="v3-receipt-export-note">
                 {receiptExportNote ??
                   'Proves sum(C_i) - B*G = s*H only when all frozen tickets open and fill 100% (3 <= n <= 64, 0 refunds, 0 forfeits). Does not prove individual price satisfaction, transfers, or off-roster omission.'}
               </p>
