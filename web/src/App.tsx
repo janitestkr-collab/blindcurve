@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import clearingProofRaw from './data/clearingProof.json?raw'
 import { AuditProofDialog } from './components/AuditProofDialog'
 import { BidVerifier } from './components/BidVerifier'
+import { LaunchLab, useLaunch } from './components/LaunchLab'
 import { BondingCurveChart } from './components/BondingCurveChart'
 import { AlertIcon } from './components/Icons'
 import { LaunchInspector } from './components/LaunchInspector'
@@ -59,6 +60,7 @@ export function App({
     computedSha256: null,
   }))
   const [activeTab, setActiveTab] = useState<StudioTab>('4STOCK')
+  const lab = useLaunch()
   const [lastScenarioMode, setLastScenarioMode] = useState<ScenarioMode>('4STOCK')
   const [selectedModule, setSelectedModule] = useState<ModuleKey>('curve')
   const [modulePanelOpen, setModulePanelOpen] = useState(false)
@@ -147,7 +149,7 @@ export function App({
   }, [])
 
   const activeScenarioMode: ScenarioMode =
-    activeTab === 'OPENFOUR' ? lastScenarioMode : activeTab
+    activeTab === 'OPENFOUR' || activeTab === 'LAB' ? lastScenarioMode : activeTab
 
   const activeScenario = useMemo(() => {
     if (!validation.ok) return null
@@ -175,7 +177,7 @@ export function App({
   }, [])
 
   const handleSimulateAttack = useCallback(() => {
-    if (activeTab === 'OPENFOUR') {
+    if (activeTab === 'OPENFOUR' || activeTab === 'LAB') {
       setActiveTab(lastScenarioMode)
       setModulePanelOpen(false)
     }
@@ -241,8 +243,12 @@ export function App({
         disabled={!shaVerified}
       />
 
-      <main id="main-workspace" className="studio-shell">
-        <div className="hero-header">
+      <main id="main-workspace" className={activeTab === 'OPENFOUR' ? 'studio-shell module-view' : 'studio-shell'}>
+        {activeTab === 'LAB' ? (
+          <LaunchLab lab={lab} verified={shaVerified} openModules={() => handleSelectTab('OPENFOUR')} />
+        ) : activeTab === 'OPENFOUR' ? (
+          <h1 className="hero-title">OpenFour integration workbench</h1>
+        ) : <div className="hero-header">
           <h1 className="hero-title">Sealed-Bid Clearing, Zero Ordering MEV</h1>
 
           {heroKpis && (
@@ -277,7 +283,7 @@ export function App({
               </div>
             </dl>
           )}
-        </div>
+        </div>}
 
         {(!validation.ok || effectiveShaStatus === 'mismatch' || effectiveShaStatus === 'error') && (
           <div className="integrity-banner" role="alert" data-testid="ssot-error-banner">
@@ -292,7 +298,7 @@ export function App({
           </div>
         )}
 
-        {validation.ok && activeScenario && (
+        {validation.ok && activeScenario && activeTab !== 'LAB' && (
           <>
             {/* Primary Above-the-Fold 2-Column Workbench (58% Chart | 42% Live ZK+EVM Verifier) */}
             <div className="workbench-grid">
@@ -314,9 +320,11 @@ export function App({
             </div>
 
             {/* Below-the-Fold OpenFour 6-Module Adapter, Visibility Boundary & Launch Inspector */}
-            <div className="lower-workbench-grid">
+            <div className={activeTab === 'OPENFOUR' ? 'modules-only' : 'lower-workbench-grid'}>
               <div className="lower-left-col">
                 <OpenFourPipeline
+                  customRun={lab.result.run}
+                  editLaunch={() => handleSelectTab('LAB')}
                   proof={validation.data}
                   scenario={activeScenario}
                   selectedModule={selectedModule}
@@ -342,7 +350,7 @@ export function App({
         )}
       </main>
 
-      <footer className="studio-footer">
+      {activeTab === 'LAB' ? <footer className="studio-footer">Custom Simulation · Local calculations only. No custody, RPC or proof issuance.</footer> : <footer className="studio-footer">
         <span>
           Offline synthetic BSC Chain 56 replay. Post-batch exit PnL remains possible (0.160 BNB 4STOCK, 0.612 BNB Meme). No live RPC or custody claimed.
         </span>
@@ -355,7 +363,7 @@ export function App({
                 ? 'SHA-256 Error'
                 : 'Proof SHA-256 mismatch'}
         </span>
-      </footer>
+      </footer>}
 
       <AuditProofDialog
         open={auditOpen}

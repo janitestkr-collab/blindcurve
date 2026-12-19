@@ -28,6 +28,24 @@ BlindCurve combines three strictly separated, verifiable layers—every artifact
 
 ---
 
+## Custom Launch Lab
+
+Open **Custom Launch Lab**, choose a token preset, then edit the ticker, whole-token supply, reserve floor in BNB per million tokens, wallet cap as a percentage of supply and window in seconds. Pick an attack preset to replace the book or enter up to 64 distinct wallet IDs. Each **Custom Simulation** starts independently of the 51 verified replay bids. Local changes reset on page reload.
+
+Paste plain CSV or a JSON array such as `[{"wallet":"Ada","role":"retail","bnb":"0.75","second":5}]`. Quote BNB values in JSON for exact wei precision. Each budget must be positive and fit an unsigned 64-bit wei amount.
+
+```csv
+wallet,role,bnb,second
+Bot-A,sniper,1.6,0
+Ada,retail,0.75,5
+Fund,whale,12,30
+```
+
+- The starting token reserve is the supply. The virtual BNB reserve equals supply times the floor per token. Public buys update the constant-product pool sequentially, breaking arrival ties by row. The sealed batch finds the largest common spend ceiling respecting the token cap, quotes once, then allocates token atoms by largest remainder with wallet ID tie breaks. Both return unspent budgets and fully refund arrivals at or beyond close.
+- The chart compares public fill prices with the sealed average. Ordering MEV measures the positive difference in sniper liquidation profit between buying first and last, with all snipers exiting together after the buys. The sealed allocation ignores arrival order within the window. Its ordering difference is zero even when exit profit remains. The exact comparison expands below the chart. This model excludes fees and gas.
+- Fresh BN254 points commit to proposed amounts in the browser. Custom runs generate no admission, settlement or aggregate proof. Only the separate replay panels verify pinned receipts.
+- **OpenFour 6-Module** follows the current custom settings. Choose a module to inspect its proposed local boundary and copy or download JSON or Solidity. Place the preview beside the contracts in `core/contracts`. Supply module addresses, epoch, nonzero roots and migration decision yourself. The preview compares the two local route digests without executing trades or verifying a total. Exports omit wallet inputs and stay locked until the replay checks pass.
+
 ## Matched Synthetic Replay Benchmarks (`51 bids = 48 retail + 3 bots`)
 
 | Metric | 4STOCK Confidential Launch | Meme Batch Curve |
@@ -54,7 +72,7 @@ BlindCurve combines three strictly separated, verifiable layers—every artifact
 | **1. Privacy & Threat Model** | **30%** | Unified v3 single Pedersen amount commitment `C = aG + rH` + price-only `D` + mandatory `admit → freeze → open → clearV3`, 4-actor visibility matrix, per-replay `HKDF-SHA256` + `AES-256-GCM` compliance envelopes, and explicit operator trust boundaries. | `core/verification/{bidV3.ts,clearV3.mjs}`, `core/contracts/BlindCurveAdmissionV3.sol`, [`THREAT_MODEL_REPORT.md`](./core/exports/THREAT_MODEL_REPORT.md) |
 | **2. Ecosystem Fit (Four.meme & BNB Chain)** | **25%** | Proposed local OpenFour Hub 6-module adapter (`Token`, `Vault`, `Curve`, `Trade`, `Migration`, `CustomData`) preserving existing `BlindCurveHook.preview` (`0xebad61de`) ABI plus `BlindCurveTotalV3.sol` public full-fill total receipt on BSC Chain ID `56`. | `core/contracts/{BlindCurveHook,BlindCurveTotalV3}.sol`, `core/verification/{totalV3.ts,receiptV3.mjs}` |
 | **3. Innovation** | **20%** | Single amount commitment carried end-to-end from admission to settlement, public Schnorr aggregate total proof (`sum(C_i) - B*G = s*H`) issued strictly on 100% full-fill batches (`3 <= n <= 64`), exact `BigInt` constant-product batch clearing, and order-invariant Hamilton apportionment. | `core/src/curve.ts`, `core/verification/{bidV3.ts,totalV3.ts,clearV3.mjs}` |
-| **4. Execution, Tests & Security** | **15%** | **`53/53` core tests** (`30` v1 engine + `11` v2 EVM/ZK + `12` v3 unified/total) + **`32/32` web tests** = **`85/85` automated tests** (separate from `102` v2 ABI parity checks and `102` v3 admission checks), `core/scripts/check-release.mjs` SHA lock, Automated UI quality lint (`0 FAIL / 0 WARN`), and live Chrome 3-tier E2E. | `core/test/{engine,evm,v3}.test.mjs`, `web/src/test/blindcurve.test.tsx`, `web/scripts/e2e-3tier.mjs`, `core/scripts/check-release.mjs` |
+| **4. Execution, Tests & Security** | **15%** | **`53/53` core tests** (`30` v1 engine + `11` v2 EVM/ZK + `12` v3 unified/total) + **`40/40` web tests** = **`93/93` automated tests** (separate from `102` v2 ABI parity checks and `102` v3 admission checks), `core/scripts/check-release.mjs` SHA lock, Automated UI quality lint (`0 FAIL / 0 WARN`), and live Chrome 3-tier E2E. | `core/test/{engine,evm,v3}.test.mjs`, `web/src/test/{blindcurve,launch}.test.tsx`, `web/scripts/e2e-3tier.mjs`, `core/scripts/check-release.mjs` |
 | **5. User Experience** | **10%** | Warm ivory & amber-gold editorial clearing workbench (`4STOCK Launch` / `Meme Batch` / `OpenFour 6-Module`) with above-the-fold stepped public curve vs. uniform clearing comparison, **live browser Web Worker v3 BN254 ZK + EthereumJS Cancun EVM 1-bit tamper verifier**, and OpenFour `BlindCurveTotalV3` browser Schnorr verification. | [`DESIGN.md`](./DESIGN.md), `web/src/components/{BondingCurveChart,BidVerifier,OpenFourPipeline,AuditProofDialog}.tsx`, `web/src/workers/admission.worker.ts` |
 
 ---
@@ -101,7 +119,7 @@ node verification/buildV3.mjs --check
 node verification/receiptV3.mjs verify
 node scripts/check-release.mjs
 
-# 2. Web studio: 32/32 tests + production bundle (base: './') + live Chrome 3-tier E2E
+# 2. Web studio: 40/40 tests + production bundle (base: './') + live Chrome 3-tier E2E
 cd ../web
 npx tsc --noEmit
 npm test

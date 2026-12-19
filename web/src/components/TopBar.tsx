@@ -1,6 +1,6 @@
 import { ArrowRightIcon, BlindCurveMark } from './Icons'
 
-export type StudioTab = '4STOCK' | 'MEME' | 'OPENFOUR'
+export type StudioTab = '4STOCK' | 'MEME' | 'OPENFOUR' | 'LAB'
 
 interface TopBarProps {
   activeTab: StudioTab
@@ -13,6 +13,7 @@ interface TopBarProps {
 const TABS: readonly { id: StudioTab; label: string }[] = [
   { id: '4STOCK', label: '4STOCK Launch' },
   { id: 'MEME', label: 'Meme Batch' },
+  { id: 'LAB', label: 'Custom Launch Lab' },
   { id: 'OPENFOUR', label: 'OpenFour 6-Module' },
 ]
 
@@ -58,7 +59,7 @@ export function TopBar({
             onClick={onOpenAudit}
             data-testid="open-audit-btn"
           >
-            Audit Proof
+            {activeTab === 'LAB' ? 'Audit Replay' : 'Audit Proof'}
           </button>
           <button
             type="button"
@@ -67,7 +68,7 @@ export function TopBar({
             disabled={disabled}
             data-testid="simulate-attack-btn"
           >
-            <span>Replay Sniper</span>
+            <span>{activeTab === 'LAB' ? 'View Replay' : 'Replay Sniper'}</span>
             <ArrowRightIcon />
           </button>
         </div>

@@ -12,9 +12,13 @@ import {
 } from '../lib/v3Evidence'
 import { AlertIcon, CheckCircleIcon, ChevronRightIcon, CopyIcon, DownloadIcon } from './Icons'
 
-export type ModuleKey = 'token' | 'vault' | 'curve' | 'trade' | 'migration' | 'customData'
+import { boundaries, snippets } from '../lib/moduleConfig'
+import type { Run } from '../lib/launch'
+export type ModuleKey = keyof typeof boundaries
 
 interface OpenFourPipelineProps {
+  customRun?: Run
+  editLaunch: () => void
   proof: ValidatedClearingProof
   scenario: ValidatedScenario
   selectedModule: ModuleKey
@@ -37,6 +41,8 @@ const PREVIEW_SIGNATURE =
   'preview((address,address,address,address,address,address),(bytes32,uint256,bytes32,bytes32,uint256,uint256,bool))'
 
 export function OpenFourPipeline({
+  customRun,
+  editLaunch,
   proof,
   scenario,
   selectedModule,
@@ -155,6 +161,11 @@ export function OpenFourPipeline({
         ))}
       </nav>
 
+      {showHookPanel && <>
+        <ModuleExport key={selectedModule} module={selectedModule} run={customRun}
+          edit={editLaunch} locked={parentLocked || v3Evidence?.status !== 'verified'} />
+        <h2 className="replay-heading">{scenario.mode} · 51 {parentLocked ? 'locked' : 'verified'} replay bids</h2>
+      </>}
       {showHookPanel && (
         <section
           className="surface-panel hook-panel"
@@ -309,4 +320,39 @@ export function OpenFourPipeline({
       )}
     </div>
   )
+}
+
+function ModuleExport({module, run, locked, edit}: {
+  module: ModuleKey; run?: Run; locked: boolean; edit: () => void
+}) {
+  const [format, setFormat] = useState<'json' | 'sol'>('json')
+  const [notice, setNotice] = useState('')
+  const [label, boundary, visibility, description] = boundaries[module]
+  const source = run && !locked && run.sealed.paid > 0n ? snippets(run, module)[format] : ''
+  return <section className="lab-panel module-export">
+    <div className="lab-line">
+      <strong className="lab-tag">Custom Simulation · {run?.ticker} · {label}</strong>
+      <button className="subtle-action-btn" onClick={edit}>Edit in Launch Lab</button>
+    </div>
+    <h2>{boundary}</h2>
+    <p><b>{visibility}</b> · {description}</p>
+    {source ? <>
+      <div className="lab-line">
+        <div className="lab-toggle">
+          {(['json','sol'] as const).map(f => <button key={f} aria-pressed={format === f}
+            onClick={() => { setFormat(f); setNotice('') }}>{f === 'sol' ? 'Solidity' : 'JSON'}</button>)}
+        </div>
+        <div className="lab-actions">
+          <button className="subtle-action-btn" onClick={async () =>
+            setNotice(await copyTextHonest(source) ? 'Copied' : 'Copy unavailable')}>Copy</button>
+          <button className="subtle-action-btn" onClick={() => setNotice(triggerFileDownload(
+            'Custom' + label + 'Preview.' + format, source, format === 'json' ? 'application/json' : 'text/plain'
+          ) ? 'Download prepared' : 'Download unavailable')}>Download</button>
+        </div>
+      </div>
+      <span role="status">{notice}</span>
+      <pre tabIndex={0}>{source}</pre>
+      <p>Local preview with BlindCurveHook and BlindCurveTotalV3. Provide your own module addresses and roots. No custom proof or live Hub integration.</p>
+    </> : <p role="status">{locked ? 'Exports locked pending proof verification.' : 'Configure at least one valid, in-window bid to export.'}</p>}
+  </section>
 }
