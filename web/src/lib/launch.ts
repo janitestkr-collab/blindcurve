@@ -1,9 +1,13 @@
+import { buildMerkleTree, eligibilityLeafV3, keccakLabel, policyHashV3, type Hex } from '@blindcurve/bidV3'
+import { buildInteractiveV3Policy, parseV3DecimalBnbToWei, serializePolicy, v3Cap, type TierChoice } from './v3Evidence'
+import type { ScenarioMode } from './ssot'
+
 export type Role = 'retail' | 'sniper' | 'whale'
-export type Row = { wallet: string; role: Role; bnb: string; second: string }
-export type Settings = { ticker: string; supply: string; floor: string; cap: string; window: string }
+export type Row = { wallet: string; role: Role; bnb: string; second: string; tier?: TierChoice }
+export type Settings = { ticker: string; supply: string; floor: string; cap: string; window: string; target: string; v3?: ScenarioMode }
 export const presets: Record<string, Settings> = {
-  '4STOCK': { ticker: '4STOCK', supply: '100000000', floor: '0.12', cap: '10', window: '90' },
-  Token: { ticker: 'MEME', supply: '500000000', floor: '0.02', cap: '20', window: '60' },
+  '4STOCK': { ticker: '4STOCK', supply: '100000000', floor: '0.12', cap: '10', window: '90', target: '10' },
+  Token: { ticker: 'MEME', supply: '500000000', floor: '0.02', cap: '20', window: '60', target: '20' },
 }
 export const roles: Role[] = ['retail', 'sniper', 'whale']
 export function book(kind: string): Row[] {
@@ -14,6 +18,13 @@ export function book(kind: string): Row[] {
     { wallet: 'Bot-A', role: 'sniper', bnb: '1.6', second: '0' },
     { wallet: 'Bot-B', role: 'sniper', bnb: '1', second: '1' })
   return bids
+}
+
+export function v3Book(): Row[] {
+  const amounts = ['0.2', '0.18', '0.1', '0.15', '0.12', '0.08', '0.16', '0.11']
+  return book('Snipers').map((row, i) => ({
+    ...row, bnb: amounts[i], tier: i === 2 || i === 4 ? 'restricted' : 'standard',
+  }))
 }
 
 export const W = 10n ** 18n
@@ -65,7 +76,9 @@ export function parseBook(raw: string): Row[] {
   const rows = data.map(r => {
     if (typeof r?.wallet !== 'string' || typeof r.bnb !== 'string' ||
       !['string','number'].includes(typeof r.second)) throw Error('Use a wallet string, quoted BNB amount and arrival second.')
-    return { wallet: r.wallet, role: r.role, bnb: r.bnb, second: String(r.second) }
+    if (r.tier !== undefined && r.tier !== 'standard' && r.tier !== 'restricted')
+      throw Error('Use standard or restricted for tier.')
+    return { wallet: r.wallet, role: r.role, bnb: r.bnb, second: String(r.second), tier: r.tier }
   })
   readRows(rows)
   return rows
@@ -121,18 +134,29 @@ function uniform(order: Bid[], x: bigint, y: bigint, cap: bigint) {
 }
 
 export function clearLaunch(settings: Settings, rows: Row[]) {
-  const { ticker } = settings
+  const { v3 } = settings
+  const policy = v3 && buildInteractiveV3Policy(v3, 'standard').policy
+  const ticker = v3 ?? settings.ticker
   if (!/^[A-Za-z0-9]{1,12}$/.test(ticker)) throw Error('Ticker needs 1–12 letters or digits.')
-  const supply = positive(settings.supply, 0, 'Supply')
-  const floor = positive(settings.floor, 12, 'Floor') * million
-  const capBps = positive(settings.cap, 2, 'Wallet cap')
+  const supply = policy ? policy.y / W : positive(settings.supply, 0, 'Supply')
+  const floor = policy ? policy.x * million / supply : positive(settings.floor, 12, 'Floor') * million
+  const target = policy?.threshold ?? positive(settings.target, 18, 'Raise target')
+  // A full-supply ceiling leaves admitted v3 amounts untouched on both curves.
+  const capBps = policy ? 10000n : positive(settings.cap, 2, 'Wallet cap')
   const seconds = positive(settings.window, 0, 'Window')
   if (supply > 10n ** 15n || floor > 1000n * W || capBps > 10000n || seconds > 86400n)
     throw Error('Use ≤10¹⁵ tokens, ≤1,000 BNB per million, ≤100% cap and ≤86,400 seconds.')
   const y = supply * W, x = supply * floor / million, cap = y * capBps / 10000n
   if (x * capBps < 10000n) throw Error('Raise supply, floor or cap to cover one wei per wallet.')
   const bids = readRows(rows)
-  const active = bids.filter(b => b.time < seconds).sort((a,b) => a.time - b.time)
+  const checked = bids.map(b => {
+    const row = rows[b.index]
+    const tier = v3 === '4STOCK' && row.tier === 'restricted' ? 'restricted' as const : 'standard' as const
+    const parsed = v3 && parseV3DecimalBnbToWei(row.bnb, v3Cap(v3, tier))
+    const rejection = parsed && !parsed.ok ? parsed.error : v3 && b.time >= seconds ? 'Outside window' : null
+    return { ...b, tier, rejection }
+  })
+  const active = checked.filter(b => !b.rejection && b.time < seconds).sort((a,b) => a.time - b.time)
   const first = active.filter(b => b.role === 'sniper')
   const rest = active.filter(b => b.role !== 'sniper')
   const publicRun = sequential(active, x, y, cap)
@@ -140,12 +164,55 @@ export function clearLaunch(settings: Settings, rows: Row[]) {
   const front = sequential([...first, ...rest], x, y, cap)
   const back = sequential([...rest, ...first], x, y, cap)
   const delta = front.pnl - back.pnl
-  const wallets = bids.map(b => ({
-    ...b, late: b.time >= seconds,
-    open: publicRun.fills.find(f => f.index === b.index) ?? fill(b, 0n, 0n),
-    sealed: sealed.fills.find(f => f.index === b.index) ?? fill(b, 0n, 0n),
-  }))
-  return { ticker, supply, floor, capBps, seconds, wallets, publicRun, sealed,
+  const wallets = checked.map(b => {
+    const empty = fill(b, 0n, 0n)
+    // A rejected offer never entered escrow.
+    if (b.rejection) empty.refund = 0n
+    return { ...b, late: b.time >= seconds,
+      open: publicRun.fills.find(f => f.index === b.index) ?? empty,
+      sealed: sealed.fills.find(f => f.index === b.index) ?? empty }
+  })
+  function impact(side: 'open' | 'sealed') {
+    let paid = 0n, tokens = 0n, refund = 0n
+    for (const w of wallets) {
+      const f = w[side]
+      refund += f.refund
+      if (w.role === 'retail') {
+        paid += f.paid
+        tokens += f.tokens
+      }
+    }
+    const raised = side === 'open' ? publicRun.paid : sealed.paid
+    return { retailPrice: tokens ? paid * W * million / tokens : null, refund, raised, met: raised >= target }
+  }
+  const openImpact = impact('open'), sealedImpact = impact('sealed')
+  return { ticker, supply, floor, capBps, seconds, wallets, publicRun, sealed, v3, target, openImpact, sealedImpact,
+    retailDelta: priceDelta(sealedImpact.retailPrice, openImpact.retailPrice),
     firstPnl: front.pnl, lastPnl: back.pnl, delta, eliminated: delta > 0n ? delta : 0n }
 }
+export function priceDelta(price: bigint | null, baseline: bigint | null) {
+  return price === null || baseline === null ? null : price - baseline
+}
+
 export type Run = ReturnType<typeof clearLaunch>
+
+// Bind the local roster and policy without publishing labels, bids or arrival times.
+// The private session nonce prevents guessing wallet labels from the public addresses.
+export function admissionFor(run: Run, index: number, nonce: string) {
+  const selected = run.wallets[index]
+  if (!run.v3 || !selected || selected.rejection || !selected.sealed.paid || !nonce)
+    throw Error('Select an eligible v3 bid inside the window.')
+  const base = buildInteractiveV3Policy(run.v3, selected.tier)
+  const launchId = keccakLabel(`BlindCurve.CustomV3.${nonce}.${run.v3}.${run.seconds}`)
+  const addresses = run.wallets.map(w => ('0x' + keccakLabel(nonce + ':' + w.key).slice(-40)) as Hex)
+  const leaves = run.wallets.map((w, i) =>
+    eligibilityLeafV3(launchId, base.policy.epoch, addresses[i], v3Cap(base.mode, w.tier)))
+  const tree = buildMerkleTree(leaves)
+  const policy = { ...base.policy, launchId, root: tree.root }
+  return {
+    wallet: selected.wallet, amount: decimal(selected.budget),
+    bundle: { ...base, key: 'custom-' + base.key, policy, serializedPolicy: serializePolicy(policy),
+      policyHash: policyHashV3(policy), judgeWallet: addresses[index], judgePath: tree.proof(leaves[index]),
+      rosterSize: leaves.length },
+  }
+}

@@ -1,9 +1,55 @@
 import { describe, expect, it } from 'vitest'
-import { W, book, clearLaunch, parseBook, presets } from '../lib/launch'
+import { W, admissionFor, book, clearLaunch, parseBook, presets, v3Book } from '../lib/launch'
 import { boundaries, snippets, type ModuleKey } from '../lib/moduleConfig'
 
 const settings = presets['4STOCK']
 describe('Custom Simulation', () => {
+  it('weights retail by tokens, excludes bots and reacts to actual arrival order', () => {
+    const rows = book('Snipers')
+    const a = clearLaunch(settings, rows)
+    const retail = a.publicRun.fills.filter(f => f.role === 'retail')
+    const price = retail.reduce((s, f) => s + f.paid, 0n) * W * 1000000n /
+      retail.reduce((s, f) => s + f.tokens, 0n)
+    expect(a.openImpact.retailPrice).toBe(price)
+    expect(a.retailDelta).toBe(a.sealedImpact.retailPrice! - price)
+    const b = clearLaunch(settings, rows.map(r => r.role === 'sniper' ? {...r, second: '85'} : r))
+    expect(b.delta).toBe(a.delta)
+    expect(b.retailDelta).not.toBe(a.retailDelta)
+  })
+  it('compares the same bids across cap and window changes including full late refunds', () => {
+    const rows = parseBook('bot,sniper,1,0\nbuyer,retail,1,1')
+    const a = clearLaunch({...settings, target:'2'}, rows)
+    const b = clearLaunch({...settings, target:'2', window:'1', cap:'1'}, rows)
+    expect(a.sealedImpact.met).toBe(true)
+    expect(b.sealedImpact.met).toBe(false)
+    expect(b.sealedImpact.refund).toBe(2n * W - b.sealed.paid)
+    expect(b.sealedImpact.refund).toBeGreaterThan(W)
+    expect(b.retailDelta).toBeNull()
+  })
+  it('rejects invalid lots, over-cap and late v3 rows before escrow without clipping', () => {
+    const rows = v3Book()
+    rows[0].bnb = '0.201'
+    rows[1].bnb = '0.0011'
+    rows[2].bnb = '0.121'
+    rows[3].second = '90'
+    const run = clearLaunch({...settings, v3:'4STOCK'}, rows)
+    expect(run.sealed.fills).toHaveLength(4)
+    expect(run.sealedImpact.refund).toBe(0n)
+    for (const i of [0,1,2,3]) expect(() => admissionFor(run, i, 'session')).toThrow(/eligible/)
+    expect(clearLaunch({...settings, v3:'MEME'}, rows).sealed.fills).toHaveLength(6)
+  })
+  it('shares the local roster across tiers and passes the exact selected amount and wallet', () => {
+    const rows = v3Book()
+    rows[2].bnb = '0.117'
+    const run = clearLaunch({...settings, v3:'4STOCK'}, rows)
+    const a = admissionFor(run, 0, 'session'), b = admissionFor(run, 2, 'session')
+    expect(b.amount).toBe('0.117')
+    expect(b.bundle.policyHash).toBe(a.bundle.policyHash)
+    expect(b.bundle.judgeWallet).not.toBe(a.bundle.judgeWallet)
+    expect(b.bundle.walletCapWei).toBe(12n * W / 100n)
+    expect(b.bundle.policy.x).toBe(24n * W)
+    expect(b.bundle.policy.threshold).toBe(run.target)
+  })
   it('conserves escrow and clears identical wallet amounts after reordering tied arrivals', () => {
     const rows = book('Snipers').map(row => ({...row, second: '0'}))
     const a = clearLaunch(settings, rows)

@@ -45,6 +45,23 @@ afterEach(() => {
 })
 
 describe('BlindCurve SSOT, Crypto, Math & Audit Hygiene', () => {
+  it('proves a custom restricted row live and drops the export on any book edit', async () => {
+    render(<App />)
+    await waitFor(() => expect(screen.getByTestId('clearing-status-chip')).toHaveTextContent('Verified Replay'))
+    fireEvent.click(screen.getByText('Custom Launch Lab'))
+    fireEvent.click(screen.getByText('v3 Policy Compatible'))
+    fireEvent.click(screen.getByText('Replace with eligible sample bids'))
+    fireEvent.change(screen.getByLabelText('Bid · BNB 3'), {target: {value: '0.117'}})
+    const verify = screen.getAllByText('Verify this bid')[2]
+    await waitFor(() => expect(verify).toBeEnabled())
+    fireEvent.click(verify)
+    expect(screen.getByTestId('v3-bid-verifier')).toHaveTextContent('Buyer-1 · 0.117 BNB · restricted')
+    await waitFor(() => expect(screen.getByTestId('v3-verdict-chip')).toHaveTextContent('TS + Browser EVM Verified'), {timeout: 15000})
+    expect(screen.getByTestId('v3-export-btn')).toBeEnabled()
+    fireEvent.change(screen.getByLabelText('Tier 1'), {target: {value: 'restricted'}})
+    expect(screen.queryByTestId('v3-export-btn')).toBeNull()
+    expect(screen.queryByTestId('v3-bid-verifier')).toBeNull()
+  }, 20000)
   it('1. verifies exact verbatim SHA-256 and schema invariants on clearingProof.json', async () => {
     const digest = await sha256Hex(clearingProofRaw)
     expect(digest).toBe(EXPECTED_PROOF_SHA256)

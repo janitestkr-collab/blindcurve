@@ -45,7 +45,7 @@ export interface InteractivePolicyBundle {
   policyHash: Hex
   judgeWallet: Hex
   judgePath: Hex[]
-  rosterSize: 3
+  rosterSize: number
 }
 
 const INTERACTIVE_WALLETS: readonly [Hex, Hex, Hex] = [
@@ -54,7 +54,7 @@ const INTERACTIVE_WALLETS: readonly [Hex, Hex, Hex] = [
   '0x0000000000000000000000000000000000000a03',
 ]
 
-function serializePolicy(p: PolicyV3): SerializedPolicyV3 {
+export function serializePolicy(p: PolicyV3): SerializedPolicyV3 {
   return {
     launchId: p.launchId,
     epoch: p.epoch.toString(),
@@ -70,17 +70,19 @@ function serializePolicy(p: PolicyV3): SerializedPolicyV3 {
   }
 }
 
+export function v3Cap(mode: ScenarioMode, tier: TierChoice) {
+  if (mode === 'MEME') return 500_000_000_000_000_000n
+  return tier === 'restricted' ? 120_000_000_000_000_000n : 200_000_000_000_000_000n
+}
+
 export function buildInteractiveV3Policy(
   mode: ScenarioMode,
   tier: TierChoice
 ): InteractivePolicyBundle {
   const isStock = mode === '4STOCK'
   const effectiveTier: TierChoice = isStock ? tier : 'standard'
-  const launchCapWei = isStock ? 200_000_000_000_000_000n : 500_000_000_000_000_000n
-  const walletCapWei =
-    isStock && effectiveTier === 'restricted'
-      ? 120_000_000_000_000_000n
-      : launchCapWei
+  const launchCapWei = v3Cap(mode, 'standard')
+  const walletCapWei = v3Cap(mode, effectiveTier)
   const key = `${mode}-${effectiveTier}`
   const launchId = keccakLabel(`BlindCurve.InteractiveV3.${key}`)
   const epoch = 1n

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { createMonotonicGuard } from '../lib/crypto'
 import { copyTextHonest, triggerFileDownload } from '../lib/exportAudit'
+import type { admissionFor } from '../lib/launch'
 import type { ScenarioMode } from '../lib/ssot'
 import {
   buildInteractiveV3Policy,
@@ -22,6 +23,7 @@ interface BidVerifierProps {
   mode: ScenarioMode
   disabled?: boolean
   shaVerified?: boolean
+  custom?: ReturnType<typeof admissionFor>
   workerTimeoutMs?: number
 }
 
@@ -116,14 +118,17 @@ type TamperState =
 
 export function BidVerifier({
   mode,
+  custom,
   disabled = false,
   shaVerified = true,
   workerTimeoutMs = WORKER_TIMEOUT_MS,
 }: BidVerifierProps) {
   const isLocked = disabled || !shaVerified
+  const formRef = useRef<HTMLFormElement>(null)
   const [tier, setTier] = useState<TierChoice>('standard')
   const [trackedMode, setTrackedMode] = useState<ScenarioMode>(mode)
-  const [amountInput, setAmountInput] = useState(mode === '4STOCK' ? '0.15' : '0.35')
+  const [manualInput, setAmountInput] = useState(mode === '4STOCK' ? '0.15' : '0.35')
+  const amountInput = custom?.amount ?? manualInput
   const [inputError, setInputError] = useState<string | null>(null)
   const [busy, setBusy] = useState<'idle' | 'proving' | 'tampering'>('idle')
   const [proofState, setProofState] = useState<ProofState | null>(null)
@@ -154,9 +159,20 @@ export function BidVerifier({
 
   const effectiveTier: TierChoice = mode === '4STOCK' ? tier : 'standard'
   const bundle = useMemo(
-    () => buildInteractiveV3Policy(mode, effectiveTier),
-    [mode, effectiveTier]
+    () => custom?.bundle ?? buildInteractiveV3Policy(mode, effectiveTier),
+    [mode, effectiveTier, custom]
   )
+
+  // A selected lab row owns this verifier until the next edit or selection.
+  useEffect(() => {
+    if (!custom || isLocked) return
+    const timer = setTimeout(() => {
+      const form = formRef.current
+      form?.closest('section')?.scrollIntoView?.({block: 'center'})
+      form?.requestSubmit()
+    }, 0)
+    return () => clearTimeout(timer)
+  }, [custom, isLocked])
 
   if (trackedMode !== mode) {
     setTrackedMode(mode)
@@ -370,7 +386,7 @@ export function BidVerifier({
     const seq = guardRef.current.next()
     setBusy('proving')
 
-    const resp = await dispatchWorker({
+    const resp: WorkerResponse = await dispatchWorker({
       type: 'proveAndVerify',
       requestId: seq,
       policy: bundle.serializedPolicy,
@@ -381,7 +397,7 @@ export function BidVerifier({
       },
       amountWei: parsed.wei.toString(),
       maxPriceWei: V3_DEFAULT_MAX_PRICE_WEI.toString(),
-    })
+    }).catch(() => ({ type: 'error' as const, requestId: seq, error: 'Browser proof worker unavailable. Retry verification.' }))
 
     if (!guardRef.current.isCurrent(seq) || isLockedRef.current) return
     setBusy('idle')
@@ -393,6 +409,12 @@ export function BidVerifier({
       return
     }
     if (resp.type === 'proveAndVerifyResult') {
+      if (custom && (resp.verification.evmStatus !== 'verified' || !resp.verification.evmValid ||
+          resp.publicDoc.policyHash !== bundle.policyHash || resp.publicDoc.statement.bidder !== bundle.judgeWallet ||
+          resp.publicDoc.statement.capWei !== bundle.walletCapWei.toString())) {
+        setInputError('Live EVM verification did not confirm this bid and policy. Export locked.')
+        return
+      }
       setProofState({
         proveMs: resp.proveMs,
         partCount: resp.partCount,
@@ -442,7 +464,9 @@ export function BidVerifier({
 
   const handleExportPublicProof = () => {
     if (isLocked || busy !== 'idle' || !visibleProofState || !visibleProofState.verification.ok) return
-    const filename = `blindcurve-public-bid-v3-${bundle.key.toLowerCase()}.json`
+    const filename = custom
+      ? `blindcurve-custom-admission-${visibleProofState.publicDoc.bidId.slice(2, 14)}.json`
+      : `blindcurve-public-bid-v3-${bundle.key.toLowerCase()}.json`
     const ok = triggerFileDownload(filename, visibleProofState.exportJson, 'application/json;charset=utf-8')
     setExportStatus(
       ok
@@ -490,7 +514,12 @@ export function BidVerifier({
         </div>
       </div>
 
-      <form className="verifier-form" onSubmit={handleProveAndVerify} noValidate>
+      {custom && <div className="lab-selection">
+        <b>{custom.wallet} · {custom.amount} BNB · {bundle.tier} · {capLabel} BNB cap</b>
+        <div>Local wallet <code>{bundle.judgeWallet}</code></div>
+        <div>Public JSON proves admission for one hidden bid only. Arrival, fills and batch settlement remain simulated.</div>
+      </div>}
+      <form ref={formRef} className="verifier-form" onSubmit={handleProveAndVerify} noValidate>
         <div className="verifier-btn-pair">
           <button
             type="submit"
@@ -512,7 +541,7 @@ export function BidVerifier({
           </button>
         </div>
 
-        <div className="verifier-compact-bar">
+        {!custom && <div className="verifier-compact-bar">
           <label htmlFor="v3-bid-input" className="sr-only">
             BN254 hidden bid amount in BNB
           </label>
@@ -561,7 +590,7 @@ export function BidVerifier({
           ) : (
             <span className="verifier-cap-tag">Cap {capLabel} BNB</span>
           )}
-        </div>
+        </div>}
 
         {inputError && (
           <div
@@ -725,7 +754,7 @@ export function BidVerifier({
                 data-testid="v3-export-btn"
               >
                 <DownloadIcon />
-                <span>Export Public JSON</span>
+                <span>{custom ? 'Export admission JSON' : 'Export Public JSON'}</span>
               </button>
             </div>
           ) : (

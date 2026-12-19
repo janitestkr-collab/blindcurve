@@ -6,7 +6,7 @@ export const boundaries = {
   curve: ['Curve', 'm.curve · b.collectedWei → b.tokensOut', 'Public', 'Quote once against the virtual reserves. The routing digest alone does not validate the price.'],
   trade: ['Trade', 'm.trade · b.epoch · b.settlementRoot', 'Private → Public', 'Replace arrival order with one settlement root. The caller supplies the epoch and roots.'],
   migration: ['Migration', 'm.migration · b.migrate', 'Public', 'The caller decides migration before preview. No liquidity moves here.'],
-  customData: ['CustomData', 'm.customData · b.eligibilityRoot · b.settlementRoot', 'Verified Proof · replay only', 'The separate v3 verifier binds a frozen ticket root and policy to the route. Custom runs issue no proof.'],
+  customData: ['CustomData', 'm.customData · b.eligibilityRoot · b.settlementRoot', 'Verified Proof · replay only', 'The separate v3 verifier binds a frozen ticket root and policy to the route. Custom previews exclude single-bid admission proofs.'],
 } as const
 export type ModuleKey = keyof typeof boundaries
 
@@ -16,7 +16,8 @@ export function snippets(run: Run, key: ModuleKey) {
   const json = JSON.stringify({
     mode: 'Custom Simulation', proof: null, chainId: 56,
     module: name, boundary, visibility, ticker, supply: String(supply),
-    floorWeiPerMillion: String(floor), walletCapBps: Number(capBps), windowSeconds: Number(seconds),
+    floorWeiPerMillion: String(floor), walletCapBps: run.v3 ? null : Number(capBps),
+    admission: run.v3 ? 'v3 tier caps · reject excess' : 'Refund excess', windowSeconds: Number(seconds),
     activeBids: sealed.fills.length, collectedWei: String(sealed.paid), tokensOutAtoms: String(sealed.tokens),
   }, null, 2)
   const sol = `// SPDX-License-Identifier: MIT
@@ -28,7 +29,7 @@ import "./BlindCurveTotalV3.sol";
 
 contract Custom${name}Preview {
     bytes32 public constant LAUNCH = keccak256(
-        "Custom Simulation|${ticker}|${supply}|${floor}|${capBps}|${seconds}"
+        "Custom Simulation|${ticker}|${supply}|${floor}|${run.v3 ? "v3" : capBps}|${seconds}"
     ); // ticker | supply | floor wei/1M | cap bps | seconds
     function inspect(
         IBlindCurveHook hook, BlindCurveTotalV3 total,

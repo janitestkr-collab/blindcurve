@@ -146,3 +146,32 @@
   .lab-results text { font-size: 20px; }
   .lab-pair strong { font-size: 1.07rem; }
 }
+
+.lab-compare {
+  margin: 16px 0;
+  padding: 12px 0;
+  border-block: 1px solid var(--color-hairline);
+  font-variant-numeric: tabular-nums;
+}
+.lab-compare p { margin-top: 4px; color: var(--color-ink); }
+.lab-row .lab-admit, .lab-row .verifier-panel { grid-column: 1 / -1; }
+.lab-admit, .lab-admit label { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.lab-admit label { flex-wrap: nowrap; }
+.lab-admit select { width: auto; }
+.lab-row .verifier-panel { width: 100%; max-width: 740px; justify-self: center; }
+.lab-selection { line-height: 1.65; }
+.lab-selection b { color: var(--color-accent); }
+.lab-selection code { font-size: .78rem; overflow-wrap: anywhere; }
+@media (max-width: 900px) {
+  .lab-row .verifier-panel {
+    width: calc(100% + 44px);
+    justify-self: start;
+    padding: 12px;
+    gap: 10px;
+    scroll-margin-top: 116px;
+  }
+  .lab-row .verifier-readout-row { padding-block: 9px; }
+  .lab-row .verifier-title { font-size: 1rem; }
+  .lab-row .verifier-sub { margin-top: 0; font-size: .8rem; }
+  .lab-admit button { width: 100%; }
+}

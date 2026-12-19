@@ -245,7 +245,7 @@ export function App({
 
       <main id="main-workspace" className={activeTab === 'OPENFOUR' ? 'studio-shell module-view' : 'studio-shell'}>
         {activeTab === 'LAB' ? (
-          <LaunchLab lab={lab} verified={shaVerified} openModules={() => handleSelectTab('OPENFOUR')} />
+          <LaunchLab lab={lab} verified={shaVerified} canProve={shaVerified && v3Evidence.status === 'verified'} openModules={() => handleSelectTab('OPENFOUR')} />
         ) : activeTab === 'OPENFOUR' ? (
           <h1 className="hero-title">OpenFour integration workbench</h1>
         ) : <div className="hero-header">
@@ -350,7 +350,7 @@ export function App({
         )}
       </main>
 
-      {activeTab === 'LAB' ? <footer className="studio-footer">Custom Simulation · Local calculations only. No custody, RPC or proof issuance.</footer> : <footer className="studio-footer">
+      {activeTab === 'LAB' ? <footer className="studio-footer">Custom Simulation · Local single-bid admission only. Batch settlement is simulated. No custody or RPC.</footer> : <footer className="studio-footer">
         <span>
           Offline synthetic BSC Chain 56 replay. Post-batch exit PnL remains possible (0.160 BNB 4STOCK, 0.612 BNB Meme). No live RPC or custody claimed.
         </span>

@@ -352,7 +352,7 @@ function ModuleExport({module, run, locked, edit}: {
       </div>
       <span role="status">{notice}</span>
       <pre tabIndex={0}>{source}</pre>
-      <p>Local preview with BlindCurveHook and BlindCurveTotalV3. Provide your own module addresses and roots. No custom proof or live Hub integration.</p>
+      <p>Local preview with BlindCurveHook and BlindCurveTotalV3. Provide your own module addresses and roots. No batch proof or live Hub integration.</p>
     </> : <p role="status">{locked ? 'Exports locked pending proof verification.' : 'Configure at least one valid, in-window bid to export.'}</p>}
   </section>
 }
