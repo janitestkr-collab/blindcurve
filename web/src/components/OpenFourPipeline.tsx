@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { copyTextHonest, triggerFileDownload } from '../lib/exportAudit'
 import {
   formatTokenMillions,
@@ -21,6 +21,7 @@ interface OpenFourPipelineProps {
   onSelectModule: (key: ModuleKey) => void
   showHookPanel: boolean
   v3Evidence?: VerifiedV3EvidenceState
+  shaVerified?: boolean
 }
 
 const MODULE_ORDER: readonly { key: ModuleKey; label: string; syntheticAddress: string }[] = [
@@ -42,7 +43,9 @@ export function OpenFourPipeline({
   onSelectModule,
   showHookPanel,
   v3Evidence,
+  shaVerified = true,
 }: OpenFourPipelineProps) {
+  const parentLocked = !shaVerified
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle')
   const [trackedMode, setTrackedMode] = useState(scenario.mode)
   const [totalCheck, setTotalCheck] = useState<{
@@ -61,6 +64,18 @@ export function OpenFourPipeline({
     setExportedFilename(null)
     setReceiptExportNote(null)
   }
+
+  useEffect(() => {
+    if (!parentLocked) return
+    setTotalCheck(null)
+    setExportedFilename(null)
+    setReceiptExportNote(null)
+    setCopyState('idle')
+  }, [parentLocked])
+
+  const visibleTotalCheck = parentLocked ? null : totalCheck
+  const visibleExportedFilename = parentLocked ? null : exportedFilename
+  const visibleReceiptExportNote = parentLocked ? null : receiptExportNote
 
   const activeMeta =
     MODULE_ORDER.find((m) => m.key === selectedModule) ?? MODULE_ORDER[2]
@@ -85,13 +100,14 @@ export function OpenFourPipeline({
   }
 
   const handleCopyCalldata = async () => {
+    if (parentLocked) return
     const ok = await copyTextHonest(scenario.syntheticHook.data)
     setCopyState(ok ? 'copied' : 'failed')
     setTimeout(() => setCopyState('idle'), 2400)
   }
 
   const handleVerifyTotalReceipt = () => {
-    if (!v3Evidence || v3Evidence.status !== 'verified' || !v3Evidence.receiptDoc) return
+    if (parentLocked || !v3Evidence || v3Evidence.status !== 'verified' || !v3Evidence.receiptDoc) return
     const res = verifyTotalReceiptInBrowser(v3Evidence.receiptDoc, scenario.mode, false)
     setTotalCheck({
       ok: res.ok,
@@ -103,7 +119,7 @@ export function OpenFourPipeline({
   }
 
   const handleExportReceiptV3 = () => {
-    if (!v3Evidence || v3Evidence.status !== 'verified' || !v3Evidence.receiptRaw || !v3Evidence.receiptDoc) return
+    if (parentLocked || !v3Evidence || v3Evidence.status !== 'verified' || !v3Evidence.receiptRaw || !v3Evidence.receiptDoc) return
     const filename = 'receipt_v3.json'
     const ok = triggerFileDownload(filename, v3Evidence.receiptRaw, 'application/json;charset=utf-8')
     const allScenarios = Object.values(v3Evidence.receiptDoc.scenarios)
@@ -153,6 +169,7 @@ export function OpenFourPipeline({
               type="button"
               className="subtle-action-btn"
               onClick={handleCopyCalldata}
+              disabled={parentLocked}
               data-testid="copy-calldata-btn"
             >
               <CopyIcon />
@@ -199,38 +216,41 @@ export function OpenFourPipeline({
                   <strong>OpenFour v3 Public Aggregate Total Receipt (BlindCurveTotalV3.sol)</strong>
                   <span
                     className={`status-chip ${
-                      v3Scenario.fullFill && (!totalCheck || totalCheck.ok)
+                      !parentLocked && v3Scenario.fullFill && (!visibleTotalCheck || visibleTotalCheck.ok)
                         ? 'status-chip-verified'
                         : 'status-chip-error'
                     }`}
                     data-testid="v3-total-badge"
                   >
-                    {v3Scenario.fullFill && (!totalCheck || totalCheck.ok) ? (
+                    {!parentLocked && v3Scenario.fullFill && (!visibleTotalCheck || visibleTotalCheck.ok) ? (
                       <CheckCircleIcon />
                     ) : (
                       <AlertIcon />
                     )}
                     <span>
-                      {!v3Scenario.fullFill
-                        ? 'Total Proof Inapplicable (Partial Fill)'
-                        : totalCheck
-                          ? totalCheck.ok
-                            ? `Schnorr Total Verified in Browser (${totalCheck.checkedAdmissions}/${totalCheck.totalTickets} admissions, ${totalCheck.ms} ms)`
-                            : `Verification Failed: ${totalCheck.reason}`
-                          : `100% Full-Fill Receipt Locked (n=${v3Scenario.pinned.ticketCount})`}
+                      {parentLocked
+                        ? 'Locked: Parent Proof Unverified'
+                        : !v3Scenario.fullFill
+                          ? 'Total Proof Inapplicable (Partial Fill)'
+                          : visibleTotalCheck
+                            ? visibleTotalCheck.ok
+                              ? `Schnorr Total Verified in Browser (${visibleTotalCheck.checkedAdmissions}/${visibleTotalCheck.totalTickets} admissions, ${visibleTotalCheck.ms} ms)`
+                              : `Verification Failed: ${visibleTotalCheck.reason}`
+                            : `100% Full-Fill Receipt Locked (n=${v3Scenario.pinned.ticketCount})`}
                     </span>
                   </span>
                 </div>
 
                 <div className="verifier-result-actions">
                   <span className="verifier-meta-code" data-testid="v3-admission-recheck-count">
-                    Admissions re-checked: {totalCheck ? totalCheck.checkedAdmissions : 0}/
-                    {totalCheck ? totalCheck.totalTickets : v3Scenario.pinned.ticketCount}
+                    Admissions re-checked: {visibleTotalCheck ? visibleTotalCheck.checkedAdmissions : 0}/
+                    {visibleTotalCheck ? visibleTotalCheck.totalTickets : v3Scenario.pinned.ticketCount}
                   </span>
                   <button
                     type="button"
                     className="subtle-action-btn"
                     onClick={handleVerifyTotalReceipt}
+                    disabled={parentLocked}
                     data-testid="v3-verify-total-btn"
                   >
                     Verify Total Proof
@@ -239,6 +259,7 @@ export function OpenFourPipeline({
                     type="button"
                     className="subtle-action-btn"
                     onClick={handleExportReceiptV3}
+                    disabled={parentLocked}
                     data-testid="v3-export-receipt-btn"
                   >
                     <DownloadIcon />
@@ -267,13 +288,13 @@ export function OpenFourPipeline({
                 <div className="hook-kv">
                   <span className="hook-key">Independent Offline CLI Replay</span>
                   <code className="hook-code hook-code-wrap" data-testid="v3-receipt-cli-cmd">
-                    node core/verification/receiptV3.mjs verify {exportedFilename ?? 'core/exports/receipt_v3.json'}
+                    node core/verification/receiptV3.mjs verify {visibleExportedFilename ?? 'core/exports/receipt_v3.json'}
                   </code>
                 </div>
               </div>
 
               <p className="verifier-export-note" data-testid="v3-receipt-export-note">
-                {receiptExportNote ??
+                {visibleReceiptExportNote ??
                   'Proves sum(C_i) - B*G = s*H only when all frozen tickets open and fill 100% (3 <= n <= 64, 0 refunds, 0 forfeits). Does not prove individual price satisfaction, transfers, or off-roster omission.'}
               </p>
             </div>

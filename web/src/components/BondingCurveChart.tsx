@@ -119,7 +119,7 @@ export function BondingCurveChart({
   const botX = toX(3)
   const botY = toY(botStep.publicPricePerM)
 
-  const wedgeAnchorIdx = 44
+  const wedgeAnchorIdx = 42
   const wedgeStep = steps[wedgeAnchorIdx] ?? steps[steps.length - 1]
   const wedgeLabelX = toX(wedgeAnchorIdx)
   const wedgeLabelY = Math.min(
@@ -169,7 +169,7 @@ export function BondingCurveChart({
             Sealed Batch vs. Public Bonding Curve
           </h2>
           <p className="chart-subtitle">
-            Comparing front-running premium vs. batch uniform-clearing demand curve
+            Stepped public marginal price vs. cumulative clearing path
           </p>
         </div>
         <span
@@ -340,17 +340,17 @@ export function BondingCurveChart({
             x={wedgeLabelX}
             y={Math.max(PAD_T + 26, wedgeLabelY)}
             textAnchor="middle"
-            className="svg-callout-crimson"
+            className="svg-callout-crimson-sub"
           >
-            +{premiumPct}
+            Public marginal vs.
           </text>
           <text
             x={wedgeLabelX}
-            y={Math.max(PAD_T + 41, wedgeLabelY + 15)}
+            y={Math.max(PAD_T + 40, wedgeLabelY + 14)}
             textAnchor="middle"
             className="svg-callout-crimson-sub"
           >
-            retail sniper premium
+            cumulative gap
           </text>
 
           <text
@@ -362,25 +362,38 @@ export function BondingCurveChart({
           >
             {isSimulatedBid
               ? `Local Simulated Bid: ${activeClearingPriceLabel} BNB / 1M (Uniform Clearing: ${baselinePriceLabel})`
-              : `Clearing Price: ${baselinePriceLabel} BNB / 1M`}
+              : `Final Uniform Clearing Price: ${baselinePriceLabel} BNB / 1M`}
           </text>
         </svg>
       </div>
 
-      <div className="chart-legend" aria-label="Chart series legend">
+      <div className="chart-legend" aria-label="Chart series legend" data-testid="chart-legend">
         <span className="legend-item">
           <span className="legend-line-public" aria-hidden="true" />
           <span>Public Bonding Curve (Stepped)</span>
         </span>
         <span className="legend-item">
           <span className="legend-line-gold" aria-hidden="true" />
-          <span>Sealed Batch (Uniform Clearing)</span>
+          <span>Cumulative Clearing Path</span>
+        </span>
+        <span className="legend-item">
+          <span className="legend-line-gold-dashed" aria-hidden="true" />
+          <span>
+            {isSimulatedBid
+              ? `Simulated Uniform Clearing (${activeClearingPriceLabel} BNB / 1M)`
+              : `Final Uniform Clearing (${activeClearingPriceLabel} BNB / 1M)`}
+          </span>
         </span>
         <span className="legend-item">
           <span className="legend-swatch-crimson" aria-hidden="true" />
-          <span>Retail Sniper Premium</span>
+          <span>Public Marginal vs. Cumulative Gap</span>
         </span>
       </div>
+
+      <p className="chart-provenance-note" data-testid="chart-order-bias-premium">
+        <span className="chart-provenance-metric">Order-bias premium: +{premiumPct}</span>{' '}
+        <span>(bots-first vs. bots-last retail fill)</span>
+      </p>
 
       <div className="chart-footer-row">
         <div className="shuffle-control-group">

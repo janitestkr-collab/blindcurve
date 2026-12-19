@@ -112,7 +112,9 @@ export function LaunchInspector({
 
       <dl className="metric-list">
         <div className="metric-row">
-          <dt className="metric-label">Clearing Price</dt>
+          <dt className="metric-label">
+            {activeSimulation ? 'Simulated Clearing Price' : 'Clearing Price'}
+          </dt>
           <dd className="metric-value" data-testid="inspector-clearing-price">
             {clearingPriceLabel} BNB
             <span className="metric-sub">
@@ -143,13 +145,13 @@ export function LaunchInspector({
                   ? 'SHA-256 Error'
                   : 'Unverified'
               : activeSimulation
-                ? `${baseTotal + 1} simulated`
+                ? `${scenario.blindBatch.auditedWallets} verified + 1 simulated`
                 : `${scenario.blindBatch.auditedWallets} verified`}
             <span className="metric-sub">
               {!shaVerified
                 ? 'Awaiting SHA-256 verification'
                 : activeSimulation
-                  ? `Baseline ${baseTotal} + 1 local bid`
+                  ? `${scenario.blindBatch.auditedWallets} pinned · +1 local simulation`
                   : `${scenario.retailCount} retail, ${scenario.botCount} bots`}
             </span>
           </dd>

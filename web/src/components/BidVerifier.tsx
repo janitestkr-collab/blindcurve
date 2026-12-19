@@ -21,6 +21,7 @@ export const WORKER_TIMEOUT_MS = 20_000
 interface BidVerifierProps {
   mode: ScenarioMode
   disabled?: boolean
+  shaVerified?: boolean
   workerTimeoutMs?: number
 }
 
@@ -116,8 +117,10 @@ type TamperState =
 export function BidVerifier({
   mode,
   disabled = false,
+  shaVerified = true,
   workerTimeoutMs = WORKER_TIMEOUT_MS,
 }: BidVerifierProps) {
+  const isLocked = disabled || !shaVerified
   const [tier, setTier] = useState<TierChoice>('standard')
   const [trackedMode, setTrackedMode] = useState<ScenarioMode>(mode)
   const [amountInput, setAmountInput] = useState(mode === '4STOCK' ? '0.15' : '0.35')
@@ -131,6 +134,8 @@ export function BidVerifier({
   const guardRef = useRef(createMonotonicGuard())
   const workerRef = useRef<Worker | null>(null)
   const activeCleanupsRef = useRef<Set<() => void>>(new Set())
+  const isLockedRef = useRef(isLocked)
+  isLockedRef.current = isLocked
 
   const abortInFlightRequests = () => {
     const cleanups = Array.from(activeCleanupsRef.current)
@@ -165,6 +170,17 @@ export function BidVerifier({
     setCopyStatus('idle')
     guardRef.current.invalidate()
   }
+
+  useEffect(() => {
+    if (!isLocked) return
+    guardRef.current.invalidate()
+    abortInFlightRequests()
+    setBusy('idle')
+    setProofState(null)
+    setTamperState(null)
+    setExportStatus(null)
+    setCopyStatus('idle')
+  }, [isLocked])
 
   useEffect(() => {
     return () => {
@@ -323,13 +339,14 @@ export function BidVerifier({
   }
 
   const handleSelectTier = (nextTier: TierChoice) => {
-    if (nextTier === tier) return
+    if (isLocked || nextTier === tier) return
     setTier(nextTier)
     setInputError(null)
     clearPreviousResults()
   }
 
   const handleInputChange = (val: string) => {
+    if (isLocked) return
     setAmountInput(val)
     setInputError(null)
     clearPreviousResults()
@@ -337,7 +354,7 @@ export function BidVerifier({
 
   const handleProveAndVerify = async (e: FormEvent) => {
     e.preventDefault()
-    if (disabled || busy !== 'idle') return
+    if (isLocked || busy !== 'idle') return
     const parsed = parseV3DecimalBnbToWei(amountInput, bundle.walletCapWei, bundle.lotWei)
     if (!parsed.ok) {
       setInputError(parsed.error)
@@ -366,7 +383,7 @@ export function BidVerifier({
       maxPriceWei: V3_DEFAULT_MAX_PRICE_WEI.toString(),
     })
 
-    if (!guardRef.current.isCurrent(seq)) return
+    if (!guardRef.current.isCurrent(seq) || isLockedRef.current) return
     setBusy('idle')
 
     if (resp.type === 'error') {
@@ -386,8 +403,12 @@ export function BidVerifier({
     }
   }
 
+  const visibleProofState = isLocked ? null : proofState
+  const visibleTamperState = isLocked ? null : tamperState
+  const visibleExportStatus = isLocked ? null : exportStatus
+
   const handleFlipBitTamper = async () => {
-    if (!proofState || busy !== 'idle') return
+    if (isLocked || !visibleProofState || !visibleProofState.verification.ok || busy !== 'idle') return
     const seq = guardRef.current.next()
     setTamperState(null)
     setBusy('tampering')
@@ -395,10 +416,10 @@ export function BidVerifier({
     const resp = await dispatchWorker({
       type: 'verifyTampered',
       requestId: seq,
-      publicDoc: proofState.publicDoc,
+      publicDoc: visibleProofState.publicDoc,
     })
 
-    if (!guardRef.current.isCurrent(seq)) return
+    if (!guardRef.current.isCurrent(seq) || isLockedRef.current) return
     setBusy('idle')
 
     if (resp.type === 'error') {
@@ -420,36 +441,36 @@ export function BidVerifier({
   }
 
   const handleExportPublicProof = () => {
-    if (busy !== 'idle' || !proofState || !proofState.verification.ok) return
+    if (isLocked || busy !== 'idle' || !visibleProofState || !visibleProofState.verification.ok) return
     const filename = `blindcurve-public-bid-v3-${bundle.key.toLowerCase()}.json`
-    const ok = triggerFileDownload(filename, proofState.exportJson, 'application/json;charset=utf-8')
+    const ok = triggerFileDownload(filename, visibleProofState.exportJson, 'application/json;charset=utf-8')
     setExportStatus(
       ok
-        ? `Prepared public-only export: ${filename} (${new TextEncoder().encode(proofState.exportJson).byteLength} bytes). Replay offline: node core/verification/replayV3.mjs ${filename}`
+        ? `Prepared public-only export: ${filename} (${new TextEncoder().encode(visibleProofState.exportJson).byteLength} bytes). Replay offline: node core/verification/replayV3.mjs ${filename}`
         : 'Browser file download is unavailable in this environment.'
     )
   }
 
   const handleCopyCalldata = async () => {
-    if (busy !== 'idle' || !proofState) return
-    const ok = await copyTextHonest(proofState.publicDoc.calldata)
+    if (isLocked || busy !== 'idle' || !visibleProofState || !visibleProofState.verification.ok) return
+    const ok = await copyTextHonest(visibleProofState.publicDoc.calldata)
     setCopyStatus(ok ? 'copied' : 'failed')
     setTimeout(() => setCopyStatus('idle'), 2400)
   }
 
   const capLabel = (Number(bundle.walletCapWei) / 1e18).toFixed(2)
-  const verified = proofState !== null && proofState.verification.ok
+  const verified = !isLocked && visibleProofState !== null && visibleProofState.verification.ok
   const tamperVerdict =
-    tamperState === null
+    visibleTamperState === null
       ? null
-      : tamperState.kind === 'result'
-        ? classifyTamperOutcome(tamperState.verification)
+      : visibleTamperState.kind === 'result'
+        ? classifyTamperOutcome(visibleTamperState.verification)
         : {
-            kind: tamperState.kind,
+            kind: visibleTamperState.kind,
             label:
-              tamperState.kind === 'timeout'
-                ? `Tamper Check Timed Out (${tamperState.error})`
-                : `Tamper Check Error (${tamperState.error})`,
+              visibleTamperState.kind === 'timeout'
+                ? `Tamper Check Timed Out (${visibleTamperState.error})`
+                : `Tamper Check Error (${visibleTamperState.error})`,
           }
 
   return (
@@ -474,7 +495,7 @@ export function BidVerifier({
           <button
             type="submit"
             className="primary-cta verifier-cta-btn"
-            disabled={disabled || busy !== 'idle'}
+            disabled={isLocked || busy !== 'idle'}
             data-testid="v3-prove-btn"
           >
             {busy === 'proving' ? 'Proving…' : 'Generate & Verify Proof'}
@@ -484,7 +505,7 @@ export function BidVerifier({
             type="button"
             className="outline-cta verifier-cta-btn"
             onClick={handleFlipBitTamper}
-            disabled={!verified || busy !== 'idle'}
+            disabled={isLocked || !verified || busy !== 'idle'}
             data-testid="v3-tamper-btn"
           >
             {busy === 'tampering' ? 'Testing…' : 'Flip 1 Bit & Re-Verify'}
@@ -504,7 +525,7 @@ export function BidVerifier({
               onChange={(e) => handleInputChange(e.target.value)}
               className="bid-input"
               placeholder={bundle.defaultInputBnb}
-              disabled={disabled || busy !== 'idle'}
+              disabled={isLocked || busy !== 'idle'}
               aria-describedby="v3-helper-slot"
               aria-invalid={inputError !== null}
               data-testid="v3-bid-input"
@@ -521,6 +542,7 @@ export function BidVerifier({
                 className="tier-pill"
                 aria-pressed={effectiveTier === 'standard'}
                 onClick={() => handleSelectTier('standard')}
+                disabled={isLocked || busy !== 'idle'}
                 data-testid="v3-tier-standard"
               >
                 0.20 Cap
@@ -530,6 +552,7 @@ export function BidVerifier({
                 className="tier-pill"
                 aria-pressed={effectiveTier === 'restricted'}
                 onClick={() => handleSelectTier('restricted')}
+                disabled={isLocked || busy !== 'idle'}
                 data-testid="v3-tier-restricted"
               >
                 0.12 Cap
@@ -567,7 +590,7 @@ export function BidVerifier({
         <div className="verifier-readout-row">
           <dt className="verifier-readout-label">Commitment C = aG + rH</dt>
           <dd className="verifier-readout-val">
-            {proofState ? (
+            {visibleProofState ? (
               <span
                 className={`readout-badge ${
                   verified ? 'readout-badge-emerald' : 'readout-badge-crimson'
@@ -576,7 +599,7 @@ export function BidVerifier({
                 {verified ? 'Valid' : 'Invalid'}
               </span>
             ) : (
-              <span className="readout-muted">Ready</span>
+              <span className="readout-muted">{isLocked ? 'Locked' : 'Ready'}</span>
             )}
           </dd>
         </div>
@@ -585,14 +608,14 @@ export function BidVerifier({
           <dt className="verifier-readout-label">TypeScript Verifier</dt>
           <dd
             className={`verifier-readout-val verifier-mono ${
-              proofState
-                ? proofState.verification.tsValid
+              visibleProofState
+                ? visibleProofState.verification.tsValid
                   ? 'val-emerald'
                   : 'val-crimson'
                 : 'readout-muted'
             }`}
           >
-            {proofState ? String(proofState.verification.tsValid) : 'Pending'}
+            {visibleProofState ? String(visibleProofState.verification.tsValid) : isLocked ? 'Locked' : 'Pending'}
           </dd>
         </div>
 
@@ -600,32 +623,34 @@ export function BidVerifier({
           <dt className="verifier-readout-label">EVM Precompile (0x06/0x07)</dt>
           <dd
             className={`verifier-readout-val verifier-mono ${
-              proofState
-                ? proofState.verification.evmStatus === 'verified'
+              visibleProofState
+                ? visibleProofState.verification.evmStatus === 'verified'
                   ? 'val-emerald'
-                  : proofState.verification.evmStatus === 'error' ||
-                      proofState.verification.evmStatus === 'rejected'
+                  : visibleProofState.verification.evmStatus === 'error' ||
+                      visibleProofState.verification.evmStatus === 'rejected'
                     ? 'val-crimson'
                     : 'readout-muted'
                 : 'readout-muted'
             }`}
             data-testid="v3-evm-metric"
           >
-            {!proofState
-              ? 'Pending'
-              : proofState.verification.evmStatus === 'verified' &&
-                  proofState.verification.evmGas !== null
-                ? `true · ${proofState.verification.evmGas.toLocaleString()} gas`
-                : proofState.verification.evmStatus === 'unavailable'
+            {!visibleProofState
+              ? isLocked
+                ? 'Locked'
+                : 'Pending'
+              : visibleProofState.verification.evmStatus === 'verified' &&
+                  visibleProofState.verification.evmGas !== null
+                ? `true · ${visibleProofState.verification.evmGas.toLocaleString()} gas`
+                : visibleProofState.verification.evmStatus === 'unavailable'
                   ? 'Offline CLI replay'
-                  : `false (${proofState.verification.evmError ?? 'rejected'})`}
+                  : `false (${visibleProofState.verification.evmError ?? 'rejected'})`}
           </dd>
         </div>
 
         <div className="verifier-readout-row">
           <dt className="verifier-readout-label">1-Bit Tamper Test</dt>
           <dd className="verifier-readout-val">
-            {tamperState && tamperVerdict ? (
+            {visibleTamperState && tamperVerdict ? (
               <span
                 className="readout-badge readout-badge-crimson verifier-mono"
                 data-testid="v3-tamper-chip"
@@ -635,14 +660,14 @@ export function BidVerifier({
               </span>
             ) : (
               <span className="readout-muted">
-                {verified ? 'Click Flip 1 Bit' : 'Pending'}
+                {isLocked ? 'Locked' : verified ? 'Click Flip 1 Bit' : 'Pending'}
               </span>
             )}
           </dd>
         </div>
       </dl>
 
-      {proofState && (
+      {visibleProofState && (
         <div className="verifier-proof-footer" data-testid="v3-proof-result" role="status">
           <div className="verifier-proof-meta">
             <span
@@ -654,10 +679,10 @@ export function BidVerifier({
               {verified ? <CheckCircleIcon /> : <AlertIcon />}
               <span>
                 {!verified
-                  ? proofState.verification.evmStatus === 'error'
-                    ? `Verification Failed (EVM Error: ${proofState.verification.evmError ?? 'revert/error'})`
+                  ? visibleProofState.verification.evmStatus === 'error'
+                    ? `Verification Failed (EVM Error: ${visibleProofState.verification.evmError ?? 'revert/error'})`
                     : 'Verification Failed'
-                  : proofState.verification.evmStatus === 'verified'
+                  : visibleProofState.verification.evmStatus === 'verified'
                     ? 'TS + Browser EVM Verified (true)'
                     : 'TS Verified / EVM Offline CLI Replay'}
               </span>
@@ -667,9 +692,9 @@ export function BidVerifier({
               <code
                 className="verifier-bid-id"
                 data-testid="v3-bid-id"
-                title={proofState.publicDoc.bidId}
+                title={visibleProofState.publicDoc.bidId}
               >
-                Bid ID {proofState.publicDoc.bidId.slice(0, 10)}…{proofState.publicDoc.bidId.slice(-4)}
+                Bid ID {visibleProofState.publicDoc.bidId.slice(0, 10)}…{visibleProofState.publicDoc.bidId.slice(-4)}
               </code>
             )}
           </div>
@@ -680,7 +705,7 @@ export function BidVerifier({
                 type="button"
                 className="subtle-action-btn"
                 onClick={handleCopyCalldata}
-                disabled={!verified || busy !== 'idle'}
+                disabled={isLocked || !verified || busy !== 'idle'}
                 data-testid="v3-copy-calldata-btn"
               >
                 <CopyIcon />
@@ -696,7 +721,7 @@ export function BidVerifier({
                 type="button"
                 className="subtle-action-btn"
                 onClick={handleExportPublicProof}
-                disabled={!verified || busy !== 'idle'}
+                disabled={isLocked || !verified || busy !== 'idle'}
                 data-testid="v3-export-btn"
               >
                 <DownloadIcon />
@@ -705,21 +730,21 @@ export function BidVerifier({
             </div>
           ) : (
             <p className="verifier-export-note" data-testid="v3-proof-error-detail" role="alert">
-              {proofState.verification.evmStatus === 'error'
-                ? `Browser EVM staticcall failed: ${proofState.verification.evmError ?? 'execution error or revert'} (TS valid: ${String(proofState.verification.tsValid)}).`
-                : `Proof replay failed checks (TS valid: ${String(proofState.verification.tsValid)}, EVM status: ${proofState.verification.evmStatus}).`}
+              {visibleProofState.verification.evmStatus === 'error'
+                ? `Browser EVM staticcall failed: ${visibleProofState.verification.evmError ?? 'execution error or revert'} (TS valid: ${String(visibleProofState.verification.tsValid)}).`
+                : `Proof replay failed checks (TS valid: ${String(visibleProofState.verification.tsValid)}, EVM status: ${visibleProofState.verification.evmStatus}).`}
             </p>
           )}
 
-          {exportStatus && (
+          {visibleExportStatus && (
             <p className="verifier-export-note" data-testid="v3-export-status">
-              {exportStatus}
+              {visibleExportStatus}
             </p>
           )}
         </div>
       )}
 
-      {tamperState && tamperVerdict && (
+      {visibleTamperState && tamperVerdict && (
         <div
           className="verifier-tamper-note"
           data-testid="v3-tamper-result"
@@ -730,28 +755,28 @@ export function BidVerifier({
               : 'alert'
           }
         >
-          {tamperState.kind === 'result' ? (
+          {visibleTamperState.kind === 'result' ? (
             tamperVerdict.kind === 'evm-error' ? (
               <p className="verifier-export-note" data-testid="v3-tamper-error-detail">
-                EVM did not return a clean boolean false (status: {tamperState.verification.evmStatus}, cause:{' '}
-                {tamperState.verification.evmError ?? 'execution error/revert'}).
+                EVM did not return a clean boolean false (status: {visibleTamperState.verification.evmStatus}, cause:{' '}
+                {visibleTamperState.verification.evmError ?? 'execution error/revert'}).
               </p>
             ) : (
               <div className="verifier-tamper-diff">
                 <span>
-                  {tamperState.flippedField}: <code>…{tamperState.originalZ0.slice(-8)}</code> to{' '}
-                  <code>…{tamperState.tamperedZ0.slice(-8)}</code>
+                  {visibleTamperState.flippedField}: <code>…{visibleTamperState.originalZ0.slice(-8)}</code> to{' '}
+                  <code>…{visibleTamperState.tamperedZ0.slice(-8)}</code>
                 </span>
                 <code>
-                  {tamperVerdict.kind === 'dual-rejected' && tamperState.verification.evmGas !== null
-                    ? `${tamperState.verification.evmGas.toLocaleString()} gas`
-                    : `${tamperState.verification.tsMs} ms TS`}
+                  {tamperVerdict.kind === 'dual-rejected' && visibleTamperState.verification.evmGas !== null
+                    ? `${visibleTamperState.verification.evmGas.toLocaleString()} gas`
+                    : `${visibleTamperState.verification.tsMs} ms TS`}
                 </code>
               </div>
             )
           ) : (
             <p className="verifier-export-note" data-testid="v3-tamper-error-detail">
-              {tamperState.error}
+              {visibleTamperState.error}
             </p>
           )}
         </div>

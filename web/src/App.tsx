@@ -214,13 +214,20 @@ export function App({
       withinBatchMev: `${formatWeiToBnb(activeScenario.blindBatch.frontRunMevWei, 2)} BNB`,
       publicExtracted: `+${formatWeiToBnb(activeScenario.publicSequential.frontRunMevWei, 3)} BNB`,
       uniformClearing: `${formatPricePerMillionBnb(activePriceNum, activePriceDen, 5)} BNB`,
+      uniformClearingLabel: visibleBidSimulation
+        ? 'Simulated uniform clearing / 1M'
+        : 'Uniform clearing / 1M',
       sealedVerified: !shaVerified
         ? effectiveShaStatus === 'verifying'
           ? 'Verifying'
           : 'Unverified'
         : visibleBidSimulation
-          ? `${baseTotal + 1} / ${baseTotal + 1}`
+          ? `${activeScenario.blindBatch.auditedWallets} verified + 1 simulated`
           : `${activeScenario.blindBatch.auditedWallets} / ${baseTotal}`,
+      sealedVerifiedLabel:
+        shaVerified && visibleBidSimulation
+          ? `${activeScenario.blindBatch.auditedWallets} pinned · +1 local simulation`
+          : 'Sealed bids verified',
     }
   }, [activeScenario, visibleBidSimulation, shaVerified, effectiveShaStatus])
 
@@ -256,13 +263,17 @@ export function App({
                 <dd className="kpi-figure" data-testid="kpi-clearing-price">
                   {heroKpis.uniformClearing}
                 </dd>
-                <dt className="kpi-label">Uniform clearing / 1M</dt>
+                <dt className="kpi-label" data-testid="kpi-clearing-label">
+                  {heroKpis.uniformClearingLabel}
+                </dt>
               </div>
               <div className="kpi-cell">
                 <dd className="kpi-figure" data-testid="kpi-sealed-bids">
                   {heroKpis.sealedVerified}
                 </dd>
-                <dt className="kpi-label">Sealed bids verified</dt>
+                <dt className="kpi-label" data-testid="kpi-sealed-bids-label">
+                  {heroKpis.sealedVerifiedLabel}
+                </dt>
               </div>
             </dl>
           )}
@@ -295,7 +306,11 @@ export function App({
                 shaStatus={effectiveShaStatus}
               />
 
-              <BidVerifier mode={activeScenarioMode} disabled={!shaVerified} />
+              <BidVerifier
+                mode={activeScenarioMode}
+                disabled={!shaVerified}
+                shaVerified={shaVerified}
+              />
             </div>
 
             {/* Below-the-Fold OpenFour 6-Module Adapter, Visibility Boundary & Launch Inspector */}
@@ -308,6 +323,7 @@ export function App({
                   onSelectModule={handleSelectModule}
                   showHookPanel={activeTab === 'OPENFOUR' || modulePanelOpen}
                   v3Evidence={v3Evidence}
+                  shaVerified={shaVerified}
                 />
 
                 <VisibilityBar />
@@ -348,6 +364,7 @@ export function App({
         scenario={activeScenario}
         rawProofText={rawProofText}
         shaStatus={effectiveShaStatus}
+        shaVerified={shaVerified}
         computedSha256={effectiveComputedSha256}
         schemaError={validation.ok ? null : validation.error}
         v3Evidence={v3Evidence}

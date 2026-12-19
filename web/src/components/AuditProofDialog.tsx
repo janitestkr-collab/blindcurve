@@ -31,6 +31,7 @@ interface AuditProofDialogProps {
   scenario: ValidatedScenario | null
   rawProofText: string
   shaStatus: ShaStatus
+  shaVerified?: boolean
   computedSha256: string | null
   schemaError: string | null
   v3Evidence?: VerifiedV3EvidenceState
@@ -43,6 +44,7 @@ export function AuditProofDialog({
   scenario,
   rawProofText,
   shaStatus,
+  shaVerified = true,
   computedSha256,
   schemaError,
   v3Evidence,
@@ -51,7 +53,12 @@ export function AuditProofDialog({
   const [viewKeyUnlocked, setViewKeyUnlocked] = useState(false)
   const [exportFeedback, setExportFeedback] = useState<string | null>(null)
 
-  const isVerified = shaStatus === 'verified' && proof !== null && scenario !== null && schemaError === null
+  const isVerified =
+    shaVerified &&
+    shaStatus === 'verified' &&
+    proof !== null &&
+    scenario !== null &&
+    schemaError === null
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -123,19 +130,29 @@ export function AuditProofDialog({
   )
 
   const handleExportMd = () => {
+    const effectiveStatus: ShaStatus = isVerified
+      ? shaStatus
+      : shaStatus === 'verified'
+        ? 'mismatch'
+        : shaStatus
     const res = exportAuditMarkdownGuarded({
-      shaStatus,
-      proof,
-      scenario,
-      verifiedSha256: computedSha256,
+      shaStatus: effectiveStatus,
+      proof: isVerified ? proof : null,
+      scenario: isVerified ? scenario : null,
+      verifiedSha256: isVerified ? computedSha256 : null,
     })
     setExportFeedback(res.ok ? `Prepared download: ${res.filename}` : res.error)
   }
 
   const handleExportJson = () => {
+    const effectiveStatus: ShaStatus = isVerified
+      ? shaStatus
+      : shaStatus === 'verified'
+        ? 'mismatch'
+        : shaStatus
     const res = exportProofJsonGuarded({
-      shaStatus,
-      proof,
+      shaStatus: effectiveStatus,
+      proof: isVerified ? proof : null,
       rawProofText,
     })
     setExportFeedback(
@@ -171,7 +188,11 @@ export function AuditProofDialog({
     ? Math.min(1, Number(scenario.publicSequential.retailPricePremiumPpm) / 140_000 + 0.12)
     : 0.3
 
-  const v3Verified = v3Evidence?.status === 'verified'
+  const v3StatusLabel = !isVerified
+    ? 'locked: parent proof unverified'
+    : v3Evidence?.status === 'verified'
+      ? 'SHA verified'
+      : v3Evidence?.status ?? 'pending'
 
   return (
     <dialog
@@ -276,7 +297,8 @@ export function AuditProofDialog({
                   <td><strong>v3 Unified</strong></td>
                   <td className="viewkey-mono">admission_v3.json + receipt_v3.json</td>
                   <td>
-                    Single C + mandatory admit/freeze/open/clearV3, 102 v3 proofs + full-fill total receipt ({v3Verified ? 'SHA verified' : v3Evidence?.status ?? 'pending'})
+                    Single C + mandatory admit/freeze/open/clearV3, 102 v3 proofs + full-fill total receipt (
+                    <span data-testid="audit-v3-status">{v3StatusLabel}</span>)
                   </td>
                   <td className="viewkey-mono" title={EVIDENCE_MANIFEST.artifacts.receiptV3.sha256}>
                     {EVIDENCE_MANIFEST.artifacts.receiptV3.sha256.slice(0, 14)}…

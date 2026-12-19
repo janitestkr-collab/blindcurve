@@ -1306,4 +1306,131 @@ describe('BlindCurve SSOT, Crypto, Math & Audit Hygiene', () => {
       URL.revokeObjectURL = origRevokeObjectURL
     }
   })
+
+  it('33. [R2 P1-1] separates 51 verified pinned bids from +1 local simulated bid and labels simulated clearing price distinctly', async () => {
+    render(<App />)
+    await waitFor(() => {
+      expect(screen.getByTestId('clearing-status-chip')).toHaveTextContent('Verified Replay')
+    })
+
+    expect(screen.getByTestId('kpi-sealed-bids')).toHaveTextContent('51 / 51')
+    expect(screen.getByTestId('kpi-sealed-bids-label')).toHaveTextContent('Sealed bids verified')
+    expect(screen.getByTestId('kpi-clearing-label')).toHaveTextContent('Uniform clearing / 1M')
+
+    // Trigger local 52nd simulated bid via Test Cap Breach
+    fireEvent.click(screen.getByTestId('cap-breach-btn'))
+    expect(screen.getByTestId('kpi-sealed-bids')).toHaveTextContent('51 verified + 1 simulated')
+    expect(screen.getByTestId('kpi-sealed-bids')).not.toHaveTextContent('52 / 52')
+    expect(screen.getByTestId('kpi-sealed-bids-label')).toHaveTextContent('51 pinned · +1 local simulation')
+    expect(screen.getByTestId('kpi-clearing-label')).toHaveTextContent('Simulated uniform clearing / 1M')
+    expect(screen.getByTestId('inspector-sealed-bids')).toHaveTextContent('51 verified + 1 simulated')
+    expect(screen.getByTestId('inspector-sealed-bids')).toHaveTextContent('51 pinned · +1 local simulation')
+    expect(screen.getByTestId('inspector-sealed-bids')).not.toHaveTextContent('52 simulated')
+
+    // Reset restores baseline verified count and labels
+    fireEvent.click(screen.getByTestId('reset-bid-btn'))
+    expect(screen.getByTestId('kpi-sealed-bids')).toHaveTextContent('51 / 51')
+    expect(screen.getByTestId('kpi-sealed-bids-label')).toHaveTextContent('Sealed bids verified')
+    expect(screen.getByTestId('kpi-clearing-label')).toHaveTextContent('Uniform clearing / 1M')
+  })
+
+  it('34. [R2 P1-2] fails closed across BidVerifier, OpenFourPipeline, and AuditProofDialog when parent SHA or schema breaks', async () => {
+    const origCreateObjectURL = URL.createObjectURL
+    const origRevokeObjectURL = URL.revokeObjectURL
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    URL.createObjectURL = vi.fn(() => 'blob:mock-url')
+    URL.revokeObjectURL = vi.fn()
+
+    try {
+      const { rerender } = render(<App />)
+      await waitFor(() => {
+        expect(screen.getByTestId('clearing-status-chip')).toHaveTextContent('Verified Replay')
+      })
+
+      // Generate live v3 proof while parent is verified
+      fireEvent.click(screen.getByTestId('v3-prove-btn'))
+      await waitFor(
+        () => {
+          expect(screen.getByTestId('v3-verdict-chip')).toHaveTextContent('TS + Browser EVM Verified')
+        },
+        { timeout: 15000 }
+      )
+      expect(screen.getByTestId('v3-export-btn')).toBeEnabled()
+
+      // Open OpenFour panel and verify Schnorr total while parent is verified
+      fireEvent.click(screen.getByRole('tab', { name: 'OpenFour 6-Module' }))
+      await waitFor(() => {
+        expect(screen.getByTestId('v3-total-receipt-panel')).toBeInTheDocument()
+      })
+      fireEvent.click(screen.getByTestId('v3-verify-total-btn'))
+      expect(screen.getByTestId('v3-total-badge')).toHaveTextContent('Schnorr Total Verified in Browser')
+
+      // Swap parent rawProofOverride to SHA-mismatched payload in the SAME mode
+      rerender(<App rawProofOverride={`${clearingProofRaw} `} />)
+      await waitFor(() => {
+        expect(screen.getByTestId('ssot-error-banner')).toHaveTextContent('SHA-256 verification failed')
+      })
+
+      // BidVerifier prior verified readout & export buttons are hidden/locked immediately
+      expect(screen.queryByTestId('v3-proof-result')).not.toBeInTheDocument()
+      expect(screen.queryByTestId('v3-verdict-chip')).not.toBeInTheDocument()
+      expect(screen.queryByTestId('v3-export-btn')).not.toBeInTheDocument()
+      expect(screen.getByTestId('v3-prove-btn')).toBeDisabled()
+      expect(screen.getByTestId('v3-tamper-btn')).toBeDisabled()
+
+      // OpenFour Verify Total, Copy Calldata, and Export Receipt V3 are locked & blocked
+      expect(screen.getByTestId('copy-calldata-btn')).toBeDisabled()
+      expect(screen.getByTestId('v3-verify-total-btn')).toBeDisabled()
+      expect(screen.getByTestId('v3-export-receipt-btn')).toBeDisabled()
+      expect(screen.getByTestId('v3-total-badge')).toHaveTextContent('Locked: Parent Proof Unverified')
+      fireEvent.click(screen.getByTestId('v3-verify-total-btn'))
+      fireEvent.click(screen.getByTestId('v3-export-receipt-btn'))
+      expect(clickSpy).not.toHaveBeenCalled()
+
+      // AuditProofDialog locks v3 status when parent SHA mismatches
+      fireEvent.click(screen.getByTestId('open-audit-btn'))
+      expect(screen.getByTestId('audit-v3-status')).toHaveTextContent('locked: parent proof unverified')
+      expect(screen.getByTestId('audit-v3-status')).not.toHaveTextContent('SHA verified')
+      fireEvent.click(screen.getByTestId('close-audit-btn'))
+
+      // Schema-broken payload `{}` also locks AuditProofDialog v3 status
+      rerender(<App rawProofOverride="{}" />)
+      await waitFor(() => {
+        expect(screen.getByTestId('ssot-error-banner')).toHaveTextContent('Proof validation blocked')
+      })
+      fireEvent.click(screen.getByTestId('open-audit-btn'))
+      expect(screen.getByTestId('audit-v3-status')).toHaveTextContent('locked: parent proof unverified')
+      expect(screen.getByTestId('audit-v3-status')).not.toHaveTextContent('SHA verified')
+      expect(screen.getByTestId('export-md-btn')).toBeDisabled()
+      expect(screen.getByTestId('export-json-btn')).toBeDisabled()
+    } finally {
+      URL.createObjectURL = origCreateObjectURL
+      URL.revokeObjectURL = origRevokeObjectURL
+    }
+  }, 30000)
+
+  it('35. [R2 P1-3] separates Cumulative Clearing Path from Final Uniform Clearing in chart legend and attributes order-bias premium accurately', async () => {
+    render(<App />)
+    await waitFor(() => {
+      expect(screen.getByTestId('clearing-status-chip')).toHaveTextContent('Verified Replay')
+    })
+
+    const legend = screen.getByTestId('chart-legend')
+    expect(legend).toHaveTextContent('Public Bonding Curve (Stepped)')
+    expect(legend).toHaveTextContent('Cumulative Clearing Path')
+    expect(legend).toHaveTextContent('Final Uniform Clearing (0.31153 BNB / 1M)')
+    expect(legend).toHaveTextContent('Public Marginal vs. Cumulative Gap')
+    expect(legend).not.toHaveTextContent('Sealed Batch (Uniform Clearing)')
+    expect(legend).not.toHaveTextContent('Retail Sniper Premium')
+
+    const provenance = screen.getByTestId('chart-order-bias-premium')
+    expect(provenance).toHaveTextContent('Order-bias premium: +4.51% (bots-first vs. bots-last retail fill)')
+
+    // Switch to Meme Batch and verify dynamic legend + order-bias premium attribution
+    fireEvent.click(screen.getByRole('tab', { name: 'Meme Batch' }))
+    expect(screen.getByTestId('chart-legend')).toHaveTextContent('Final Uniform Clearing (0.04716 BNB / 1M)')
+    expect(screen.getByTestId('chart-order-bias-premium')).toHaveTextContent(
+      'Order-bias premium: +8.13% (bots-first vs. bots-last retail fill)'
+    )
+  })
 })
