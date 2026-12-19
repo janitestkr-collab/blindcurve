@@ -21,10 +21,10 @@ interface BondingCurveChartProps {
 
 const CHART_W = 680
 const CHART_H = 264
-const PAD_L = 58
+const PAD_L = 66
 const PAD_R = 16
 const PAD_T = 18
-const PAD_B = 38
+const PAD_B = 48
 const PLOT_W = CHART_W - PAD_L - PAD_R
 const PLOT_H = CHART_H - PAD_T - PAD_B
 const TOTAL_BIDS = 51
@@ -119,14 +119,6 @@ export function BondingCurveChart({
   const botX = toX(3)
   const botY = toY(botStep.publicPricePerM)
 
-  const wedgeAnchorIdx = 42
-  const wedgeStep = steps[wedgeAnchorIdx] ?? steps[steps.length - 1]
-  const wedgeLabelX = toX(wedgeAnchorIdx)
-  const wedgeLabelY = Math.min(
-    clearingY - 40,
-    toY(wedgeStep.publicPricePerM) + 26
-  )
-
   const publicMevBnb = formatWeiToBnb(scenario.publicSequential.frontRunMevWei, 3)
   const premiumPct = formatPpmPercent(scenario.publicSequential.retailPricePremiumPpm, 2)
   const baselinePriceLabel = formatPricePerMillionBnb(
@@ -169,7 +161,11 @@ export function BondingCurveChart({
             Sealed Batch vs. Public Bonding Curve
           </h2>
           <p className="chart-subtitle">
-            Stepped public marginal price vs. cumulative clearing path
+            <span data-testid="chart-clearing-label">
+              {isSimulatedBid
+                ? `Local Simulated Bid: ${activeClearingPriceLabel} BNB / 1M (Uniform Clearing: ${baselinePriceLabel})`
+                : `Final Uniform Clearing Price: ${baselinePriceLabel} BNB / 1M`}
+            </span>
           </p>
         </div>
         <span
@@ -228,7 +224,7 @@ export function BondingCurveChart({
               />
               <text
                 x={tick.x}
-                y={PAD_T + PLOT_H + 17}
+                y={PAD_T + PLOT_H + 20}
                 textAnchor="middle"
                 className="svg-axis-text"
               >
@@ -239,16 +235,16 @@ export function BondingCurveChart({
 
           {/* X Axis Caption & Bot Exit Supply Disclosure */}
           <text
-            x={PAD_L + PLOT_W / 2}
-            y={CHART_H - 4}
-            textAnchor="middle"
+            x={PAD_L}
+            y={CHART_H - 5}
+            textAnchor="start"
             className="svg-axis-caption"
           >
-            Sealed bids (1..51)
+            Bid order
           </text>
           <text
             x={CHART_W - PAD_R}
-            y={CHART_H - 4}
+            y={CHART_H - 5}
             textAnchor="end"
             className="svg-callout-muted"
             data-testid="chart-exit-label"
@@ -296,7 +292,7 @@ export function BondingCurveChart({
           {/* 3-Bot Front-Run Marker & Subtle Pointer */}
           <line
             x1={botX}
-            y1={PAD_T + 56}
+            y1={PAD_T + 58}
             x2={botX}
             y2={botY - 6}
             className="svg-pointer-line"
@@ -329,41 +325,13 @@ export function BondingCurveChart({
           </text>
           <text
             x={PAD_L + 10}
-            y={PAD_T + 42}
+            y={PAD_T + 46}
             textAnchor="start"
             className="svg-callout-sub"
           >
             48 retail buyers
           </text>
 
-          <text
-            x={wedgeLabelX}
-            y={Math.max(PAD_T + 26, wedgeLabelY)}
-            textAnchor="middle"
-            className="svg-callout-crimson-sub"
-          >
-            Public marginal vs.
-          </text>
-          <text
-            x={wedgeLabelX}
-            y={Math.max(PAD_T + 40, wedgeLabelY + 14)}
-            textAnchor="middle"
-            className="svg-callout-crimson-sub"
-          >
-            cumulative gap
-          </text>
-
-          <text
-            x={CHART_W - PAD_R - 2}
-            y={isSimulatedBid ? PAD_T + PLOT_H - 10 : Math.max(PAD_T + 14, clearingY - 8)}
-            textAnchor="end"
-            className="svg-callout-gold"
-            data-testid="chart-clearing-label"
-          >
-            {isSimulatedBid
-              ? `Local Simulated Bid: ${activeClearingPriceLabel} BNB / 1M (Uniform Clearing: ${baselinePriceLabel})`
-              : `Final Uniform Clearing Price: ${baselinePriceLabel} BNB / 1M`}
-          </text>
         </svg>
       </div>
 

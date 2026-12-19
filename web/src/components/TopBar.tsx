@@ -10,6 +10,10 @@ interface TopBarProps {
   disabled?: boolean
 }
 
+const SHORT_LABELS: Record<StudioTab, string> = {
+  '4STOCK': '4STOCK', MEME: 'Meme', LAB: 'Launch Lab', OPENFOUR: 'OpenFour',
+}
+
 const TABS: readonly { id: StudioTab; label: string }[] = [
   { id: '4STOCK', label: '4STOCK Launch' },
   { id: 'MEME', label: 'Meme Batch' },
@@ -43,11 +47,16 @@ export function TopBar({
               type="button"
               role="tab"
               id={`tab-${tab.id.toLowerCase()}`}
+              aria-label={tab.label}
               aria-selected={activeTab === tab.id}
               className="underline-tab"
-              onClick={() => onSelectTab(tab.id)}
+              onClick={() => {
+                onSelectTab(tab.id)
+                document.documentElement.scrollTop = 0
+              }}
             >
-              {tab.label}
+              <span className="tab-long">{tab.label}</span>
+              <span className="tab-short">{SHORT_LABELS[tab.id]}</span>
             </button>
           ))}
         </div>

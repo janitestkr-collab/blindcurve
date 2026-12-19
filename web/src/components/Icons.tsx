@@ -14,14 +14,14 @@ export function BlindCurveMark({ className }: IconProps) {
     >
       <rect width="32" height="32" rx="7" fill="var(--color-dark-cta)" />
       <path
-        d="M6.5 23.5H11.5L14.5 14.5L25.5 8.5"
+        d="M6 21V15H12V10H18V6H25"
         stroke="var(--color-brand-gold-soft)"
         strokeWidth="1.65"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
       <path
-        d="M6.5 23.5C11.2 22.8 14.5 17.6 18.2 14.2C20.8 11.8 23.1 11.4 25.5 11.4"
+        d="M6 25C17 25 24 20 26 11M17 25H26"
         stroke="var(--color-brand-gold)"
         strokeWidth="2.4"
         strokeLinecap="round"

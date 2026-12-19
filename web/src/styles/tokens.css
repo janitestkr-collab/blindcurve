@@ -3,16 +3,17 @@
 /* Hallmark · waive 65 · theme pinned by request to warm alabaster ivory, editorial serif h1, and amber-gold accent · BlindCurve v3 identity matches the approved warm-ivory clearing workbench specification */
 /* Hallmark · answered F4 · Replay Sniper uses a dark charcoal secondary button in the editorial topbar while Generate & Verify Proof is the single amber-gold primary CTA */
 
+/* Hallmark · waive 7b · The owner requested pure white paper cards on alabaster #FAF8F3 · The opaque white surface keeps the chart, fields and comparison panels distinct from the warm canvas. */
 :root {
   /* Warm alabaster ivory editorial palette */
   --color-canvas: #FAF8F3;
-  --color-surface: oklch(99.6% 0.005 85);
-  --color-well: #F4F0E7;
+  --color-surface: #fff;
+  --color-well: #F6F4EF;
   --color-well-hover: #EAE4D7;
-  --color-hairline: #E6E0D4;
-  --color-border-strong: #C9C0B0;
-  --color-field-edge: #7A7164;
-  --color-grid: #EFEAE0;
+  --color-hairline: rgba(28,25,23,0.09);
+  --color-border-strong: #D5D0C7;
+  --color-field-edge: #90877A;
+  --color-grid: #EBE8E2;
 
   /* Deep warm charcoal & muted taupe inks */
   --color-ink: #181613;
@@ -25,31 +26,35 @@
   --color-accent-active: #7C3605;
   --color-accent-tint: #FEF6EC;
   --color-accent-border: #D9A066;
-  --color-accent-ink: oklch(99.6% 0.005 85);
+  --color-accent-ink: #fff;
 
   /* Brand monogram strokes inside dark charcoal square */
-  --color-brand-gold: #D97706;
-  --color-brand-gold-soft: #7E7262;
+  --color-brand-gold: #FFC56A;
+  --color-brand-gold-soft: #B09C7A;
 
   /* Semantic data hues: muted crimson for MEV/tamper, restrained emerald for verified */
-  --color-crimson: #B91C1C;
+  --color-crimson: #A3392B;
   --color-crimson-tint: #FEF2F2;
   --color-crimson-border: #E8B8B8;
-  --color-crimson-wedge: rgba(185, 28, 28, 0.11);
-  --color-emerald: #15803D;
-  --color-emerald-tint: #ECFDF5;
-  --color-emerald-border: #B7E4C7;
+  --color-crimson-wedge: rgba(187, 84, 47, 0.10);
+  --color-emerald: #16654E;
+  --color-emerald-tint: #EDF8F2;
+  --color-emerald-border: #CDE8D9;
   --color-amber: #92400E;
   --color-amber-tint: #FEF6EC;
 
   /* Stepped public curve ink & dark charcoal secondary button */
-  --color-chart-public: #3F3A32;
+  --color-chart-public: #272421;
   --color-dark-cta: #181613;
   --color-dark-cta-hover: #2E2A24;
   --color-dark-cta-ink: #FAF8F3;
 
   /* Backdrop & subtle warm elevation */
   --color-backdrop: rgba(24, 22, 19, 0.42);
+  --code-bg: #211F1D;
+  --code-text: #F3EBDD;
+  --code-key: #FFCF8F;
+  --code-rule: #45403A;
   --color-shadow: rgba(24, 22, 19, 0.045);
   --color-shadow-lg: rgba(24, 22, 19, 0.14);
 
@@ -78,13 +83,13 @@
   --radius-pill: 9999px;
 
   /* Layout */
-  --container-max: 1320px;
+  --container-max: 1344px;
   --banner-height: 64px;
   --z-sticky-nav: 30;
   --z-sticky: 20;
 
   /* Shadows */
-  --shadow-card: 0 2px 8px var(--color-shadow), 0 1px 2px var(--color-shadow);
+  --shadow-card: 0 1px 2px var(--color-shadow), 0 4px 12px -5px var(--color-shadow), 0 14px 28px -20px var(--color-shadow-lg);
   --shadow-pill: 0 1px 2px var(--color-shadow);
   --shadow-dialog: 0 20px 56px var(--color-shadow-lg);
 

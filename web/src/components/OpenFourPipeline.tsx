@@ -152,6 +152,7 @@ export function OpenFourPipeline({
               onClick={() => onSelectModule(mod.key)}
               data-testid={`module-pill-${mod.key}`}
             >
+              <span className="module-index" aria-hidden="true">0{idx + 1}</span>
               <span>{mod.label}</span>
             </button>
             {idx < MODULE_ORDER.length - 1 && (
@@ -330,29 +331,32 @@ function ModuleExport({module, run, locked, edit}: {
   const [label, boundary, visibility, description] = boundaries[module]
   const source = run && !locked && run.sealed.paid > 0n ? snippets(run, module)[format] : ''
   return <section className="lab-panel module-export">
-    <div className="lab-line">
-      <strong className="lab-tag">Custom Simulation · {run?.ticker} · {label}</strong>
+    <div className="module-description">
+      <h2>{boundary}</h2>
+      <p className="lab-tag">Custom Simulation · {run?.ticker} · {label}</p>
+      <p><b>{visibility}</b> · {description}</p>
+      {source && <p className="module-scope">Local preview with BlindCurveHook and BlindCurveTotalV3. Provide your own module addresses and roots. No batch proof or live Hub integration.</p>}
       <button className="subtle-action-btn" onClick={edit}>Edit in Launch Lab</button>
     </div>
-    <h2>{boundary}</h2>
-    <p><b>{visibility}</b> · {description}</p>
-    {source ? <>
-      <div className="lab-line">
+    {source ? <div className="code-viewer">
+      <div className="lab-line code-toolbar">
         <div className="lab-toggle">
           {(['json','sol'] as const).map(f => <button key={f} aria-pressed={format === f}
             onClick={() => { setFormat(f); setNotice('') }}>{f === 'sol' ? 'Solidity' : 'JSON'}</button>)}
         </div>
         <div className="lab-actions">
           <button className="subtle-action-btn" onClick={async () =>
-            setNotice(await copyTextHonest(source) ? 'Copied' : 'Copy unavailable')}>Copy</button>
+            setNotice(await copyTextHonest(source) ? 'Copied' : 'Copy unavailable')}><CopyIcon />Copy</button>
           <button className="subtle-action-btn" onClick={() => setNotice(triggerFileDownload(
             'Custom' + label + 'Preview.' + format, source, format === 'json' ? 'application/json' : 'text/plain'
-          ) ? 'Download prepared' : 'Download unavailable')}>Download</button>
+          ) ? 'Download prepared' : 'Download unavailable')}><DownloadIcon />Download</button>
         </div>
       </div>
       <span role="status">{notice}</span>
-      <pre tabIndex={0}>{source}</pre>
-      <p>Local preview with BlindCurveHook and BlindCurveTotalV3. Provide your own module addresses and roots. No batch proof or live Hub integration.</p>
-    </> : <p role="status">{locked ? 'Exports locked pending proof verification.' : 'Configure at least one valid, in-window bid to export.'}</p>}
+      <pre tabIndex={0} aria-label={label + ' ' + format + ' preview'}><code>{
+        source.split(/("[^"\n]+"(?=:)|\/\/[^\n]*|\b(?:pragma|import|contract|function|external|returns|constant|public|view|require)\b)/g)
+          .map((part, i) => i % 2 ? <span className={part.startsWith('//') ? 'code-comment' : 'code-key'} key={i}>{part}</span> : part)
+      }</code></pre>
+    </div> : <p role="status">{locked ? 'Exports locked pending proof verification.' : 'Configure at least one valid, in-window bid to export.'}</p>}
   </section>
 }

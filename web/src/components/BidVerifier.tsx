@@ -512,6 +512,7 @@ export function BidVerifier({
             BN254 hidden-bid admission · EthereumJS Cancun
           </p>
         </div>
+        <span className="verifier-scope">1 bid</span>
       </div>
 
       {custom && <div className="lab-selection">
@@ -520,27 +521,6 @@ export function BidVerifier({
         <div>Public JSON proves admission for one hidden bid only. Arrival, fills and batch settlement remain simulated.</div>
       </div>}
       <form ref={formRef} className="verifier-form" onSubmit={handleProveAndVerify} noValidate>
-        <div className="verifier-btn-pair">
-          <button
-            type="submit"
-            className="primary-cta verifier-cta-btn"
-            disabled={isLocked || busy !== 'idle'}
-            data-testid="v3-prove-btn"
-          >
-            {busy === 'proving' ? 'Proving…' : 'Generate & Verify Proof'}
-          </button>
-
-          <button
-            type="button"
-            className="outline-cta verifier-cta-btn"
-            onClick={handleFlipBitTamper}
-            disabled={isLocked || !verified || busy !== 'idle'}
-            data-testid="v3-tamper-btn"
-          >
-            {busy === 'tampering' ? 'Testing…' : 'Flip 1 Bit & Re-Verify'}
-          </button>
-        </div>
-
         {!custom && <div className="verifier-compact-bar">
           <label htmlFor="v3-bid-input" className="sr-only">
             BN254 hidden bid amount in BNB
@@ -612,6 +592,27 @@ export function BidVerifier({
             Policy cap {capLabel} BNB in 0.001 BNB lots, rejects over-cap without clipping.
           </div>
         )}
+
+        <div className="verifier-btn-pair">
+          <button
+            type="submit"
+            className="primary-cta verifier-cta-btn"
+            disabled={isLocked || busy !== 'idle'}
+            data-testid="v3-prove-btn"
+          >
+            {busy === 'proving' ? 'Proving…' : 'Generate & Verify Proof'}
+          </button>
+
+          <button
+            type="button"
+            className="outline-cta verifier-cta-btn"
+            onClick={handleFlipBitTamper}
+            disabled={isLocked || !verified || busy !== 'idle'}
+            data-testid="v3-tamper-btn"
+          >
+            {busy === 'tampering' ? 'Testing…' : 'Flip 1 Bit & Re-Verify'}
+          </button>
+        </div>
       </form>
 
       {/* 4 Crisp Editorial Readout Rows */}

@@ -3,6 +3,8 @@ import { pedersenCommitV3, sampleScalarV3 } from '@blindcurve/bidV3'
 import { BidVerifier } from './BidVerifier'
 import { admissionFor, book, clearLaunch, decimal, parseBook, presets, priceDelta, roles, v3Book, type Row, type Run, type Settings } from '../lib/launch'
 
+const sampleLabel = 'Replace with eligible sample bids'
+
 export function useLaunch() {
   const [settings, setSettings] = useState(presets['4STOCK'])
   const [rows, setRows] = useState(() => book('Snipers'))
@@ -48,10 +50,10 @@ function Curve({run, baseline, pin}: {run: Run; baseline?: Run; pin: () => void}
       </div>
       {baseline ? <>
         <span>vs {baseline.v3 ? 'v3 tiers' : decimal(baseline.capBps * 10n ** 16n) + '% cap'} · {String(baseline.seconds)}s</span>
-        <p>Retail {signed(priceDelta(run.sealedImpact.retailPrice, baseline.sealedImpact.retailPrice))} BNB / 1M · Refund {signed(run.sealedImpact.refund - baseline.sealedImpact.refund)} BNB · Target {baseline.sealedImpact.met ? 'met' : 'unmet'} → {run.sealedImpact.met ? 'met' : 'unmet'}</p>
+        <p>Retail {signed(priceDelta(run.sealedImpact.retailPrice, baseline.sealedImpact.retailPrice))} BNB / 1M. Refund {signed(run.sealedImpact.refund - baseline.sealedImpact.refund)} BNB. Target {baseline.sealedImpact.met ? 'met' : 'unmet'} → {run.sealedImpact.met ? 'met' : 'unmet'}</p>
       </> : <span>Pin a baseline, then adjust the cap or window.</span>}
     </div>
-    <div className="lab-line"><b>All fills · BNB / 1M</b><span>Public steps · Sealed dashed</span></div>
+    <div className="lab-line"><b>All fills (BNB / 1M)</b><span>Public steps · Sealed dashed</span></div>
     {prices.length ? <svg viewBox="0 0 600 222" role="img" aria-label="Effective price in BNB per million tokens by arrival. Public steps versus uniform sealed price.">
       {[0n,1n,2n,3n].map(n => {
         const v = n * max / 3n
@@ -153,17 +155,20 @@ export function LaunchLab({lab, verified, canProve, openModules}: {
   return <div className="lab">
     <div className="lab-line lab-head">
       <div>
-        <strong className="lab-tag">Custom Simulation</strong>
         <h1 className="hero-title">Custom Launch Lab</h1>
+        <strong className="lab-tag">Custom Simulation</strong>
       </div>
-      <button className="lab-primary" onClick={openModules}>OpenFour workbench →</button>
+      <button className="lab-primary" onClick={openModules}>OpenFour workbench</button>
     </div>
     <div className="lab-line">
       <div className="lab-toggle" role="group" aria-label="Admission policy">
         <button aria-pressed={!v3} onClick={() => setSettings({...settings, v3: undefined})}>Refund excess</button>
         <button aria-pressed={!!v3} onClick={() => setSettings({...settings, v3: v3 ?? (settings.ticker === 'MEME' ? 'MEME' : '4STOCK')})}>v3 Policy Compatible</button>
       </div>
-      {v3 ? <button className="subtle-action-btn" onClick={() => setRows(v3Book())}>Replace with eligible sample bids</button>
+      {v3 ? <button className="subtle-action-btn sample-bids" aria-label={sampleLabel} onClick={() => setRows(v3Book())}>
+        <span className="tab-long">{sampleLabel}</span>
+        <span className="tab-short">Load eligible bids</span>
+      </button>
         : <span>Choose v3 to verify a bid and export its admission proof.</span>}
     </div>
     <div className="lab-grid">
@@ -195,8 +200,8 @@ export function LaunchLab({lab, verified, canProve, openModules}: {
         <p>Local inputs stay separate from the 51 {verified ? 'verified' : 'pinned'} replay bids.</p>
       </section>
     </div>
-    <section className="lab-panel">
-      <div className="lab-line"><h2>Bid book · {rows.length}</h2>
+    <section className="lab-panel bid-book">
+      <div className="lab-line"><h2>Bid book ({rows.length}) <span className="lab-tag">Custom Simulation</span></h2>
         <button className="lab-primary" disabled={rows.length >= 64} onClick={add}>+ Add bid</button>
       </div>
       <details>
@@ -210,7 +215,7 @@ export function LaunchLab({lab, verified, canProve, openModules}: {
       {proofError && <p role="alert">{proofError}</p>}
       <p>Each result shows tokens filled, BNB returned and effective BNB per million. Ties on the public curve follow row order.</p>
       <div className="lab-row lab-labels">
-        <b>Wallet</b><b>Role</b><b>Bid · BNB</b><b>Arrival · s</b><b>Public curve</b><b>Sealed batch</b>
+        <b>Wallet</b><b>Role</b><b>Bid (BNB)</b><b>Arrival (s)</b><b>Public curve</b><b>Sealed batch</b>
       </div>
       {rows.map((row, i) => {
         const wallet = run?.wallets[i]
@@ -219,22 +224,22 @@ export function LaunchLab({lab, verified, canProve, openModules}: {
             const label = ['Wallet','Role','Bid · BNB','Arrival · s'][j]
             const props = {value: row[field], 'aria-label': label + ' ' + (i+1)}
             return <label key={field}><span>{label}</span>{field === 'role'
-              ? <select {...props} onChange={e => update(i, field, e.target.value)}>{roles.map(r => <option key={r}>{r}</option>)}</select>
+              ? <select {...props} className={'role-picker role-' + row.role} onChange={e => update(i, field, e.target.value)}>{roles.map(r => <option key={r} value={r}>{r[0].toUpperCase() + r.slice(1)}</option>)}</select>
               : <input {...props} maxLength={42} inputMode={field === 'wallet' ? 'text' : 'decimal'} onChange={e => update(i, field, e.target.value)}/>}</label>
           })}
           {wallet?.rejection ? <div className="lab-empty">Rejected · {wallet.rejection}</div> : wallet ? <>
             <div><strong>Public curve</strong><WalletFill fill={wallet.open}/></div>
             <div><strong>Sealed batch</strong><WalletFill fill={wallet.sealed}/></div>
-          </> : <div className="lab-empty">—</div>}
+          </> : <div className="lab-empty">Pending</div>}
           <button className="lab-remove" aria-label={'Remove bid ' + (i+1)} onClick={() => setRows(rows.filter((_,j) => i !== j))}>×</button>
           {!v3 && wallet?.late && <b className="lab-late">Outside window · full refund</b>}
           {v3 && <div className="lab-admit">
             {v3 === '4STOCK' ? <label>Tier
               <select aria-label={'Tier ' + (i+1)} value={row.tier ?? 'standard'} onChange={e => update(i, 'tier', e.target.value)}>
-                <option value="standard">Standard · 0.20</option><option value="restricted">Restricted · 0.12</option>
+                <option value="standard">Standard (0.20)</option><option value="restricted">Restricted (0.12)</option>
               </select>
-            </label> : <span>Standard · 0.50 BNB</span>}
-            <button className="lab-primary" disabled={!canProve || !wallet || !!wallet.rejection}
+            </label> : <span>Standard (0.50 BNB)</span>}
+            <button className="lab-primary verify-row" disabled={!canProve || !wallet || !!wallet.rejection}
               onClick={() => selection?.run === run && selection?.index === i ? select(undefined) : verify(i)}>
               {selection?.run === run && selection?.index === i ? 'Close verifier' : 'Verify this bid'}
             </button>
