@@ -17,10 +17,10 @@ import { EVIDENCE_MANIFEST, type VerifiedV3EvidenceState } from '../lib/v3Eviden
 import {
   AlertIcon,
   BlindCurveMark,
+  CheckCircleIcon,
   CloseIcon,
   DownloadIcon,
   KeyIcon,
-  ShieldCheckIcon,
   UserActorIcon,
 } from './Icons'
 
@@ -208,11 +208,11 @@ export function AuditProofDialog({
           {isVerified && scenario ? (
             <>
               <span className="proof-pill proof-pill-emerald">
-                <ShieldCheckIcon />
+                <CheckCircleIcon />
                 <span>{blindMevBnb} BNB Sniper MEV</span>
               </span>
               <span className="proof-pill proof-pill-emerald">
-                <ShieldCheckIcon />
+                <CheckCircleIcon />
                 <span>
                   {scenario.blindBatch.auditedWallets}/{scenario.retailCount + scenario.botCount} Commitments Valid
                 </span>
@@ -234,7 +234,7 @@ export function AuditProofDialog({
                     ? 'SHA-256 digest mismatch: exports disabled'
                     : shaStatus === 'error'
                       ? 'SHA-256 Error: verification failed, exports disabled'
-                      : 'Verifying SSOT SHA-256 digest'}
+                      : 'Verifying Proof SHA-256 digest'}
               </span>
             </span>
           )}
@@ -313,7 +313,7 @@ export function AuditProofDialog({
           <div className="actor-list">
             <div className="actor-row">
               <span className="actor-name-wrap">
-                <UserActorIcon className="actor-icon-blue" />
+                <UserActorIcon className="actor-icon-accent" />
                 <span>Public Observer</span>
               </span>
               <span className="actor-detail">
@@ -331,7 +331,7 @@ export function AuditProofDialog({
             </div>
             <div className="actor-row">
               <span className="actor-name-wrap">
-                <ShieldCheckIcon className="actor-icon-amber" />
+                <CheckCircleIcon className="actor-icon-amber" />
                 <span>Launchpad Operator</span>
               </span>
               <span className="actor-detail">

@@ -10,7 +10,7 @@ import {
   verifyTotalReceiptInBrowser,
   type VerifiedV3EvidenceState,
 } from '../lib/v3Evidence'
-import { AlertIcon, ChevronRightIcon, CopyIcon, DownloadIcon, ShieldCheckIcon } from './Icons'
+import { AlertIcon, CheckCircleIcon, ChevronRightIcon, CopyIcon, DownloadIcon } from './Icons'
 
 export type ModuleKey = 'token' | 'vault' | 'curve' | 'trade' | 'migration' | 'customData'
 
@@ -65,7 +65,7 @@ export function OpenFourPipeline({
   const activeMeta =
     MODULE_ORDER.find((m) => m.key === selectedModule) ?? MODULE_ORDER[2]
   const rawDescription = proof.modules[selectedModule]
-  // Replace middle-dot separator with clean colon phrasing for Hallmark Gate 63 compliance
+  // Replace middle-dot separator with clean colon phrasing
   const cleanDescription = rawDescription.replace(/\s*•\s*/g, ': ')
 
   const v3Scenario =
@@ -206,7 +206,7 @@ export function OpenFourPipeline({
                     data-testid="v3-total-badge"
                   >
                     {v3Scenario.fullFill && (!totalCheck || totalCheck.ok) ? (
-                      <ShieldCheckIcon />
+                      <CheckCircleIcon />
                     ) : (
                       <AlertIcon />
                     )}
@@ -266,7 +266,7 @@ export function OpenFourPipeline({
                 </div>
                 <div className="hook-kv">
                   <span className="hook-key">Independent Offline CLI Replay</span>
-                  <code className="hook-code" data-testid="v3-receipt-cli-cmd">
+                  <code className="hook-code hook-code-wrap" data-testid="v3-receipt-cli-cmd">
                     node core/verification/receiptV3.mjs verify {exportedFilename ?? 'core/exports/receipt_v3.json'}
                   </code>
                 </div>

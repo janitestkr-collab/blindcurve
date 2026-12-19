@@ -17,6 +17,8 @@ import { createMonotonicGuard, sha256Hex } from './lib/crypto'
 import type { ShaStatus } from './lib/exportAudit'
 import {
   EXPECTED_PROOF_SHA256,
+  formatPricePerMillionBnb,
+  formatWeiToBnb,
   parseAndValidateProofText,
   type ScenarioMode,
 } from './lib/ssot'
@@ -198,6 +200,30 @@ export function App({
   const visibleBidSimulation = shaVerified ? bidSimulation : null
   const visibleShuffleResult = shaVerified ? shuffleResult : null
 
+  const heroKpis = useMemo(() => {
+    if (!activeScenario) return null
+    const baseTotal = activeScenario.retailCount + activeScenario.botCount
+    const activePriceNum = visibleBidSimulation
+      ? visibleBidSimulation.newPriceNum
+      : activeScenario.blindBatch.priceWeiPerToken.numerator
+    const activePriceDen = visibleBidSimulation
+      ? visibleBidSimulation.newPriceDen
+      : activeScenario.blindBatch.priceWeiPerToken.denominator
+
+    return {
+      withinBatchMev: `${formatWeiToBnb(activeScenario.blindBatch.frontRunMevWei, 2)} BNB`,
+      publicExtracted: `+${formatWeiToBnb(activeScenario.publicSequential.frontRunMevWei, 3)} BNB`,
+      uniformClearing: `${formatPricePerMillionBnb(activePriceNum, activePriceDen, 5)} BNB`,
+      sealedVerified: !shaVerified
+        ? effectiveShaStatus === 'verifying'
+          ? 'Verifying'
+          : 'Unverified'
+        : visibleBidSimulation
+          ? `${baseTotal + 1} / ${baseTotal + 1}`
+          : `${activeScenario.blindBatch.auditedWallets} / ${baseTotal}`,
+    }
+  }, [activeScenario, visibleBidSimulation, shaVerified, effectiveShaStatus])
+
   return (
     <>
       <TopBar
@@ -210,12 +236,36 @@ export function App({
 
       <main id="main-workspace" className="studio-shell">
         <div className="hero-header">
-          <div className="hero-title-group">
-            <h1 className="hero-title">Confidential Bonding Curve Clearing</h1>
-            <p className="hero-subtitle">
-              Sealed batch bids clear at one uniform price with 0.00 BNB within-batch ordering MEV. Regular post-batch trading PnL remains possible (0.160 BNB 4STOCK, 0.612 BNB Meme).
-            </p>
-          </div>
+          <h1 className="hero-title">Sealed-Bid Clearing, Zero Ordering MEV</h1>
+
+          {heroKpis && (
+            <dl className="kpi-strip" aria-label="Active scenario clearing summary" data-testid="hero-kpi-strip">
+              <div className="kpi-cell">
+                <dd className="kpi-figure" data-testid="kpi-within-mev">
+                  {heroKpis.withinBatchMev}
+                </dd>
+                <dt className="kpi-label">Within-batch MEV</dt>
+              </div>
+              <div className="kpi-cell">
+                <dd className="kpi-figure" data-testid="kpi-public-mev">
+                  {heroKpis.publicExtracted}
+                </dd>
+                <dt className="kpi-label">Public sniper extracted</dt>
+              </div>
+              <div className="kpi-cell">
+                <dd className="kpi-figure" data-testid="kpi-clearing-price">
+                  {heroKpis.uniformClearing}
+                </dd>
+                <dt className="kpi-label">Uniform clearing / 1M</dt>
+              </div>
+              <div className="kpi-cell">
+                <dd className="kpi-figure" data-testid="kpi-sealed-bids">
+                  {heroKpis.sealedVerified}
+                </dd>
+                <dt className="kpi-label">Sealed bids verified</dt>
+              </div>
+            </dl>
+          )}
         </div>
 
         {(!validation.ok || effectiveShaStatus === 'mismatch' || effectiveShaStatus === 'error') && (
@@ -223,17 +273,18 @@ export function App({
             <AlertIcon />
             <span>
               {!validation.ok
-                ? `SSOT validation blocked: ${validation.error}`
+                ? `Proof validation blocked: ${validation.error}`
                 : effectiveShaStatus === 'error'
                   ? 'SHA-256 Error: digest verification failed. Proof exports and bid sealing are locked.'
-                  : 'SSOT SHA-256 verification failed. Proof exports and bid sealing are locked.'}
+                  : 'Proof SHA-256 verification failed. Proof exports and bid sealing are locked.'}
             </span>
           </div>
         )}
 
         {validation.ok && activeScenario && (
-          <div className="studio-grid">
-            <div className="hero-column">
+          <>
+            {/* Primary Above-the-Fold 2-Column Workbench (58% Chart | 42% Live ZK+EVM Verifier) */}
+            <div className="workbench-grid">
               <BondingCurveChart
                 scenario={activeScenario}
                 userAddedWei={visibleBidSimulation?.acceptedWei ?? 0n}
@@ -244,44 +295,49 @@ export function App({
                 shaStatus={effectiveShaStatus}
               />
 
-              <OpenFourPipeline
-                proof={validation.data}
-                scenario={activeScenario}
-                selectedModule={selectedModule}
-                onSelectModule={handleSelectModule}
-                showHookPanel={activeTab === 'OPENFOUR' || modulePanelOpen}
-                v3Evidence={v3Evidence}
-              />
-
               <BidVerifier mode={activeScenarioMode} disabled={!shaVerified} />
-
-              <VisibilityBar />
             </div>
 
-            <LaunchInspector
-              scenario={activeScenario}
-              simulation={visibleBidSimulation}
-              onCommitBid={handleCommitBid}
-              onOpenAudit={() => setAuditOpen(true)}
-              shaVerified={shaVerified}
-              shaStatus={effectiveShaStatus}
-            />
-          </div>
+            {/* Below-the-Fold OpenFour 6-Module Adapter, Visibility Boundary & Launch Inspector */}
+            <div className="lower-workbench-grid">
+              <div className="lower-left-col">
+                <OpenFourPipeline
+                  proof={validation.data}
+                  scenario={activeScenario}
+                  selectedModule={selectedModule}
+                  onSelectModule={handleSelectModule}
+                  showHookPanel={activeTab === 'OPENFOUR' || modulePanelOpen}
+                  v3Evidence={v3Evidence}
+                />
+
+                <VisibilityBar />
+              </div>
+
+              <LaunchInspector
+                scenario={activeScenario}
+                simulation={visibleBidSimulation}
+                onCommitBid={handleCommitBid}
+                onOpenAudit={() => setAuditOpen(true)}
+                shaVerified={shaVerified}
+                shaStatus={effectiveShaStatus}
+              />
+            </div>
+          </>
         )}
       </main>
 
       <footer className="studio-footer">
         <span>
-          Offline synthetic BSC Chain ID 56 replay. No live RPC, mainnet execution, or custody claimed.
+          Offline synthetic BSC Chain 56 replay. Post-batch exit PnL remains possible (0.160 BNB 4STOCK, 0.612 BNB Meme). No live RPC or custody claimed.
         </span>
         <span className="footer-sha" data-testid="footer-sha-status">
           {shaVerified && effectiveComputedSha256
-            ? `SSOT SHA-256 verified: ${effectiveComputedSha256.slice(0, 16)}…`
+            ? `Proof SHA-256 verified: ${effectiveComputedSha256.slice(0, 16)}…`
             : effectiveShaStatus === 'verifying'
-              ? 'Verifying SSOT SHA-256'
+              ? 'Verifying Proof SHA-256'
               : effectiveShaStatus === 'error'
                 ? 'SHA-256 Error'
-                : 'SSOT SHA-256 mismatch'}
+                : 'Proof SHA-256 mismatch'}
         </span>
       </footer>
 

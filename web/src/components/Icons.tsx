@@ -6,23 +6,46 @@ export function BlindCurveMark({ className }: IconProps) {
   return (
     <svg
       className={className}
-      viewBox="0 0 28 28"
+      viewBox="0 0 32 32"
       fill="none"
       aria-hidden="true"
-      width="26"
-      height="26"
+      width="32"
+      height="32"
     >
+      <rect width="32" height="32" rx="7" fill="var(--color-dark-cta)" />
       <path
-        d="M14 2.5L4.5 6.4V13.8C4.5 19.8 8.6 25 14 26.5C19.4 25 23.5 19.8 23.5 13.8V6.4L14 2.5Z"
-        stroke="currentColor"
-        strokeWidth="2"
+        d="M6.5 23.5H11.5L14.5 14.5L25.5 8.5"
+        stroke="var(--color-brand-gold-soft)"
+        strokeWidth="1.65"
+        strokeLinecap="round"
         strokeLinejoin="round"
       />
       <path
-        d="M8.5 18.2C10.7 13 14.8 10.1 19.8 9.8"
-        stroke="currentColor"
-        strokeWidth="2.1"
+        d="M6.5 23.5C11.2 22.8 14.5 17.6 18.2 14.2C20.8 11.8 23.1 11.4 25.5 11.4"
+        stroke="var(--color-brand-gold)"
+        strokeWidth="2.4"
         strokeLinecap="round"
+      />
+    </svg>
+  )
+}
+
+export function ArrowRightIcon({ className }: IconProps) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 16 16"
+      fill="none"
+      aria-hidden="true"
+      width="15"
+      height="15"
+    >
+      <path
+        d="M3.2 8H12.8M9 4.2L12.8 8L9 11.8"
+        stroke="currentColor"
+        strokeWidth="1.65"
+        strokeLinecap="round"
+        strokeLinejoin="round"
       />
     </svg>
   )
@@ -161,7 +184,7 @@ export function ShuffleIcon({ className }: IconProps) {
   )
 }
 
-export function ShieldCheckIcon({ className }: IconProps) {
+export function CheckCircleIcon({ className }: IconProps) {
   return (
     <svg
       className={className}
@@ -171,14 +194,9 @@ export function ShieldCheckIcon({ className }: IconProps) {
       width="15"
       height="15"
     >
+      <circle cx="8" cy="8" r="6.2" stroke="currentColor" strokeWidth="1.5" />
       <path
-        d="M8 1.8L2.8 4V8C2.8 11.4 5 14 8 14.8C11 14 13.2 11.4 13.2 8V4L8 1.8Z"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M5.6 8.2L7.2 9.8L10.6 6.2"
+        d="M5.4 8.2L7.1 9.9L10.8 6.1"
         stroke="currentColor"
         strokeWidth="1.5"
         strokeLinecap="round"

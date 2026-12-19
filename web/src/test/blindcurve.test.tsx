@@ -234,33 +234,37 @@ describe('BlindCurve SSOT, Crypto, Math & Audit Hygiene', () => {
     const fastSecondHash = vi.fn(() => Promise.resolve(EXPECTED_PROOF_SHA256))
 
     const { rerender } = render(<App hashFn={slowFirstHash} />)
-    expect(screen.getByTestId('footer-sha-status')).toHaveTextContent('Verifying SSOT SHA-256')
+    expect(screen.getByTestId('footer-sha-status')).toHaveTextContent('Verifying Proof SHA-256')
 
     rerender(<App hashFn={fastSecondHash} />)
     await waitFor(() => {
-      expect(screen.getByTestId('footer-sha-status')).toHaveTextContent('SSOT SHA-256 verified')
+      expect(screen.getByTestId('footer-sha-status')).toHaveTextContent('Proof SHA-256 verified')
     })
 
     // Now resolve the stale slow promise with a bad digest — it must NOT overwrite verified state!
     await act(async () => {
       resolveFirst('0000000000000000000000000000000000000000000000000000000000000000')
     })
-    expect(screen.getByTestId('footer-sha-status')).toHaveTextContent('SSOT SHA-256 verified')
+    expect(screen.getByTestId('footer-sha-status')).toHaveTextContent('Proof SHA-256 verified')
   })
 
-  it('9. switches across 4STOCK, Meme Batch Curve, and OpenFour 6-Module tabs with live SSOT metrics', async () => {
+  it('9. switches across 4STOCK, Meme Batch, and OpenFour 6-Module tabs with live pinned metrics', async () => {
     render(<App />)
 
     await waitFor(() => {
       expect(screen.getByTestId('clearing-status-chip')).toHaveTextContent('Verified Replay')
     })
 
-    // 4STOCK default metrics from SSOT
+    // 4STOCK default metrics from pinned clearing proof
+    expect(screen.getByTestId('kpi-clearing-price')).toHaveTextContent('0.31153 BNB')
+    expect(screen.getByTestId('kpi-public-mev')).toHaveTextContent('+0.356 BNB')
     expect(screen.getByTestId('inspector-clearing-price')).toHaveTextContent('0.31153 BNB')
     expect(screen.getByTestId('inspector-sniper-mev')).toHaveTextContent('vs 0.356 BNB public')
 
-    // Switch to Meme Batch Curve
-    fireEvent.click(screen.getByRole('tab', { name: 'Meme Batch Curve' }))
+    // Switch to Meme Batch
+    fireEvent.click(screen.getByRole('tab', { name: 'Meme Batch' }))
+    expect(screen.getByTestId('kpi-clearing-price')).toHaveTextContent('0.04716 BNB')
+    expect(screen.getByTestId('kpi-public-mev')).toHaveTextContent('+1.420 BNB')
     expect(screen.getByTestId('inspector-clearing-price')).toHaveTextContent('0.04716 BNB')
     expect(screen.getByTestId('inspector-sniper-mev')).toHaveTextContent('vs 1.420 BNB public')
 
@@ -451,22 +455,24 @@ describe('BlindCurve SSOT, Crypto, Math & Audit Hygiene', () => {
     expect(baseSeries.blindPoints).toHaveLength(2)
     expect(baseSeries.blindPoints[0].pricePerM).toBe(baseSeries.blindPoints[1].pricePerM)
     expect(baseSeries.blindPoints[1].supplyM).toBeCloseTo(22.961, 3)
+    expect(baseSeries.bidSteps).toHaveLength(52)
+    expect(baseSeries.bidSteps[51].batchCumulativePricePerM).toBeCloseTo(0.31153, 5)
 
     render(<App />)
     await waitFor(() => {
       expect(screen.getByTestId('clearing-status-chip')).toHaveTextContent('Verified Replay')
     })
     expect(screen.getByTestId('chart-exit-label')).toHaveTextContent('Bot Exit: 20.522M sold')
-    expect(screen.getByTestId('chart-clearing-label')).toHaveTextContent('Baseline SSOT Clearing: 0.31153 BNB / 1M')
+    expect(screen.getByTestId('chart-clearing-label')).toHaveTextContent('Clearing Price: 0.31153 BNB / 1M')
 
     // Add 0.20 BNB local simulated bid (4STOCK cap = 0.20 BNB -> shifts clearing price to 0.31353)
     fireEvent.change(screen.getByTestId('sealed-bid-input'), { target: { value: '0.20' } })
     fireEvent.click(screen.getByTestId('seal-commit-btn'))
 
     expect(screen.getByTestId('chart-clearing-label')).toHaveTextContent('Local Simulated Bid: 0.31353 BNB / 1M')
-    expect(screen.getByTestId('chart-clearing-label')).toHaveTextContent('Baseline SSOT: 0.31153')
+    expect(screen.getByTestId('chart-clearing-label')).toHaveTextContent('Uniform Clearing: 0.31153')
     expect(screen.getByTestId('inspector-clearing-price')).toHaveTextContent('0.31353 BNB')
-    expect(screen.getByTestId('inspector-clearing-price')).toHaveTextContent('Local Simulated Bid (Baseline SSOT: 0.31153)')
+    expect(screen.getByTestId('inspector-clearing-price')).toHaveTextContent('Local Simulated Bid (Uniform Clearing: 0.31153)')
   })
 
   it('16. [P1-2] rejects zero-collected / zero-raised payloads without RangeError Division by zero', async () => {
@@ -549,7 +555,7 @@ describe('BlindCurve SSOT, Crypto, Math & Audit Hygiene', () => {
 
     expect(observationsOnSwapFirstRender.length).toBeGreaterThanOrEqual(1)
     const firstRender = observationsOnSwapFirstRender[0]
-    expect(firstRender.footer).toBe('Verifying SSOT SHA-256')
+    expect(firstRender.footer).toBe('Verifying Proof SHA-256')
     expect(firstRender.mdDisabled).toBe(true)
     expect(firstRender.jsonDisabled).toBe(true)
     expect(firstRender.hasVerified49Pill).toBe(false)
@@ -568,13 +574,14 @@ describe('BlindCurve SSOT, Crypto, Math & Audit Hygiene', () => {
     expect(screen.getByTestId('unverified-pill')).not.toHaveTextContent('Verifying')
     cleanup()
 
-    // Verified app: check scoped subtitle copy and Prepared download wording
+    // Verified app: check scoped footer/KPI copy and Prepared download wording
     render(<App />)
     await waitFor(() => {
       expect(screen.getByTestId('clearing-status-chip')).toHaveTextContent('Verified Replay')
     })
-    expect(document.body).toHaveTextContent('0.00 BNB within-batch ordering MEV')
+    expect(screen.getByTestId('kpi-within-mev')).toHaveTextContent('0.00 BNB')
     expect(document.body).toHaveTextContent('0.160 BNB 4STOCK, 0.612 BNB Meme')
+    expect(document.body.textContent).not.toMatch(/SSOT|Hallmark|sloplint|Blind G3|ATTACK-FIRST|ratchet/i)
 
     fireEvent.click(screen.getByTestId('open-audit-btn'))
     const origCreateObjectURL = URL.createObjectURL
@@ -608,7 +615,7 @@ describe('BlindCurve SSOT, Crypto, Math & Audit Hygiene', () => {
     render(<App rawProofOverride={mutatedRaw} expectedShaOverride={mutatedSha} />)
 
     await waitFor(() => {
-      expect(screen.getByTestId('ssot-error-banner')).toHaveTextContent('SSOT validation blocked')
+      expect(screen.getByTestId('ssot-error-banner')).toHaveTextContent('Proof validation blocked')
     })
     fireEvent.click(screen.getByTestId('open-audit-btn'))
     const dialog = screen.getByTestId('audit-proof-dialog')
@@ -631,7 +638,7 @@ describe('BlindCurve SSOT, Crypto, Math & Audit Hygiene', () => {
     render(<App rawProofOverride={mutatedRaw} expectedShaOverride={mutatedSha} />)
 
     await waitFor(() => {
-      expect(screen.getByTestId('ssot-error-banner')).toHaveTextContent('SSOT validation blocked')
+      expect(screen.getByTestId('ssot-error-banner')).toHaveTextContent('Proof validation blocked')
     })
     fireEvent.click(screen.getByTestId('open-audit-btn'))
     const dialog = screen.getByTestId('audit-proof-dialog')
@@ -654,7 +661,7 @@ describe('BlindCurve SSOT, Crypto, Math & Audit Hygiene', () => {
     render(<App rawProofOverride={mutatedRaw} expectedShaOverride={mutatedSha} />)
 
     await waitFor(() => {
-      expect(screen.getByTestId('ssot-error-banner')).toHaveTextContent('SSOT validation blocked')
+      expect(screen.getByTestId('ssot-error-banner')).toHaveTextContent('Proof validation blocked')
     })
     fireEvent.click(screen.getByTestId('open-audit-btn'))
     const dialog = screen.getByTestId('audit-proof-dialog')
@@ -798,11 +805,11 @@ describe('BlindCurve SSOT, Crypto, Math & Audit Hygiene', () => {
     fireEvent.click(screen.getByTestId('v3-tamper-btn'))
     await waitFor(
       () => {
-        expect(screen.getByTestId('v3-tamper-chip')).toHaveTextContent('1-Bit Tamper Rejected')
+        expect(screen.getByTestId('v3-tamper-chip')).toHaveTextContent('TS: false · EVM: false')
       },
       { timeout: 15000 }
     )
-    expect(screen.getByTestId('v3-tamper-chip')).toHaveTextContent('TS: false, EVM: false')
+    expect(screen.getByTestId('v3-tamper-chip')).toHaveAttribute('data-tamper-status', 'dual-rejected')
 
     // Switching to Restricted 0.12 BNB tier clears stale proof/tamper immediately
     fireEvent.click(screen.getByTestId('v3-tier-restricted'))
@@ -921,27 +928,27 @@ describe('BlindCurve SSOT, Crypto, Math & Audit Hygiene', () => {
 
     // Pure classification matrix
     expect(classifyTamperOutcome(baseOutcome).kind).toBe('dual-rejected')
-    expect(classifyTamperOutcome(baseOutcome).label).toBe('1-Bit Tamper Rejected (TS: false, EVM: false)')
+    expect(classifyTamperOutcome(baseOutcome).label).toBe('TS: false · EVM: false')
 
     const errNull = classifyTamperOutcome({ ...baseOutcome, evmStatus: 'error', evmValid: null, evmError: 'revert' })
     expect(errNull.kind).toBe('evm-error')
-    expect(errNull.label).not.toContain('1-Bit Tamper Rejected')
+    expect(errNull.label).not.toContain('TS: false · EVM: false')
 
     const errFalse = classifyTamperOutcome({ ...baseOutcome, evmStatus: 'error', evmValid: false, evmError: 'revert' })
     expect(errFalse.kind).toBe('evm-error')
-    expect(errFalse.label).not.toContain('1-Bit Tamper Rejected')
+    expect(errFalse.label).not.toContain('TS: false · EVM: false')
 
     const unexec = classifyTamperOutcome({ ...baseOutcome, evmStatus: 'unavailable', evmValid: null })
     expect(unexec.kind).toBe('unexecuted')
-    expect(unexec.label).not.toContain('1-Bit Tamper Rejected')
+    expect(unexec.label).not.toContain('TS: false · EVM: false')
 
     const unexpectedTrue = classifyTamperOutcome({ ...baseOutcome, evmStatus: 'verified', evmValid: true })
     expect(unexpectedTrue.kind).toBe('unexpected-true')
-    expect(unexpectedTrue.label).not.toContain('1-Bit Tamper Rejected')
+    expect(unexpectedTrue.label).not.toContain('TS: false · EVM: false')
 
     const badMeta = classifyTamperOutcome({ ...baseOutcome, policyMatches: false })
     expect(badMeta.kind).toBe('metadata-mismatch')
-    expect(badMeta.label).not.toContain('1-Bit Tamper Rejected')
+    expect(badMeta.label).not.toContain('TS: false · EVM: false')
 
     // Component-level jsdom regression test: mock Worker returning valid prove then EVM error/revert on tamper
     const bundle = buildInteractiveV3Policy('4STOCK', 'standard')

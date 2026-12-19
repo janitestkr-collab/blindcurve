@@ -1,4 +1,4 @@
-import { BlindCurveMark, ChevronRightIcon } from './Icons'
+import { ArrowRightIcon, BlindCurveMark } from './Icons'
 
 export type StudioTab = '4STOCK' | 'MEME' | 'OPENFOUR'
 
@@ -11,8 +11,8 @@ interface TopBarProps {
 }
 
 const TABS: readonly { id: StudioTab; label: string }[] = [
-  { id: '4STOCK', label: '4STOCK Sealed Launch' },
-  { id: 'MEME', label: 'Meme Batch Curve' },
+  { id: '4STOCK', label: '4STOCK Launch' },
+  { id: 'MEME', label: 'Meme Batch' },
   { id: 'OPENFOUR', label: 'OpenFour 6-Module' },
 ]
 
@@ -29,13 +29,13 @@ export function TopBar({
         <a
           href="#main-workspace"
           className="brand"
-          aria-label="BlindCurve Confidential Bonding Curve Clearing Studio"
+          aria-label="BlindCurve Sealed-Bid Bonding Curve Clearing"
         >
           <BlindCurveMark className="brand-mark" />
           <span className="brand-name">BlindCurve</span>
         </a>
 
-        <div className="segmented-control" role="tablist" aria-label="Launch simulation mode">
+        <div className="underline-tabs" role="tablist" aria-label="Launch simulation mode">
           {TABS.map((tab) => (
             <button
               key={tab.id}
@@ -43,7 +43,7 @@ export function TopBar({
               role="tab"
               id={`tab-${tab.id.toLowerCase()}`}
               aria-selected={activeTab === tab.id}
-              className="segmented-tab"
+              className="underline-tab"
               onClick={() => onSelectTab(tab.id)}
             >
               {tab.label}
@@ -62,13 +62,13 @@ export function TopBar({
           </button>
           <button
             type="button"
-            className="primary-cta"
+            className="dark-cta"
             onClick={onSimulateAttack}
             disabled={disabled}
             data-testid="simulate-attack-btn"
           >
-            <span>Simulate Sniper Attack</span>
-            <ChevronRightIcon />
+            <span>Replay Sniper</span>
+            <ArrowRightIcon />
           </button>
         </div>
       </div>

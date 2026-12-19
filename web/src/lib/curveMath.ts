@@ -24,9 +24,17 @@ export interface CurvePoint {
   label?: string
 }
 
+export interface BidStepPoint {
+  bidIndex: number
+  isBot: boolean
+  publicPricePerM: number
+  batchCumulativePricePerM: number
+}
+
 export interface CurveSeriesData {
   publicPoints: readonly CurvePoint[]
   blindPoints: readonly CurvePoint[]
+  bidSteps: readonly BidStepPoint[]
   clearingSupplyM: number
   clearingPricePerM: number
   clearingPriceNum: bigint
@@ -35,6 +43,8 @@ export interface CurveSeriesData {
   baselineClearingPricePerM: number
   maxSupplyM: number
   maxPricePerM: number
+  minBidPricePerM: number
+  maxBidPricePerM: number
   peakPublicPricePerM: number
   peakPublicSupplyM: number
   publicExitSupplyM: number
@@ -233,22 +243,34 @@ export function buildCurveSeries(
   const frontOrder = [...bots, ...retail]
   let pubPool: ValidatedPool = { ...initial }
   let botTokens = 0n
+  let cumAcceptedWei = 0n
 
+  const initialPricePerM = marginalPricePerMillion(initial)
   const publicPoints: CurvePoint[] = [
     {
       supplyM: 0,
-      pricePerM: marginalPricePerMillion(initial),
+      pricePerM: initialPricePerM,
       label: 'Initial Pool',
     },
   ]
 
-  let peakPublicPricePerM = marginalPricePerMillion(initial)
+  const bidSteps: BidStepPoint[] = [
+    {
+      bidIndex: 0,
+      isBot: false,
+      publicPricePerM: initialPricePerM,
+      batchCumulativePricePerM: initialPricePerM,
+    },
+  ]
+
+  let peakPublicPricePerM = initialPricePerM
   let peakPublicSupplyM = 0
 
   for (let i = 0; i < frontOrder.length; i++) {
     const o = frontOrder[i]
     const res = poolBuy(pubPool, o.acceptedWei)
     pubPool = res.pool
+    cumAcceptedWei += o.acceptedWei
     if (o.role === 'Bot Coalition') {
       botTokens += res.tokens
     }
@@ -258,6 +280,17 @@ export function buildCurveSeries(
       peakPublicPricePerM = exactMarginal
       peakPublicSupplyM = supplyM
     }
+    const cumBatchQuote = poolBuy(initial, cumAcceptedWei)
+    const batchCumulativePricePerM =
+      cumBatchQuote.tokens > 0n
+        ? pricePerMillionBnbNumber(cumBatchQuote.cost * UNIT, cumBatchQuote.tokens, 5)
+        : initialPricePerM
+    bidSteps.push({
+      bidIndex: i + 1,
+      isBot: o.role === 'Bot Coalition',
+      publicPricePerM: exactMarginal,
+      batchCumulativePricePerM,
+    })
     // Sample exact unwarped pool coordinates after each bot buy, every 4th retail buy, and final buy
     if (i <= 2 || i % 4 === 0 || i === frontOrder.length - 1) {
       publicPoints.push({
@@ -278,7 +311,7 @@ export function buildCurveSeries(
     label: 'After Bot Exit',
   })
 
-  // Baseline SSOT uniform clearing coordinate (exact rational round half-up, matching labels)
+  // Baseline uniform clearing coordinate (exact rational round half-up, matching labels)
   const baselineCollected = scenario.receipt.collectedWei
   const baselineTokens = scenario.receipt.tokensOut
   const baselineClearingSupplyM = soldSupplyMillions(initial.y, initial.y - baselineTokens)
@@ -289,9 +322,9 @@ export function buildCurveSeries(
           scenario.blindBatch.priceWeiPerToken.denominator,
           5
         )
-      : marginalPricePerMillion(initial)
+      : initialPricePerM
 
-  // Active BlindCurve uniform clearing coordinate (baseline SSOT or baseline + local simulated bid)
+  // Active BlindCurve uniform clearing coordinate (pinned proof or pinned + local simulated bid)
   const totalCollected = baselineCollected + addedUserWei
   const clearingQuote =
     addedUserWei > 0n
@@ -311,7 +344,7 @@ export function buildCurveSeries(
   const clearingPricePerM =
     clearingQuote.tokens > 0n
       ? pricePerMillionBnbNumber(clearingPriceNum, clearingPriceDen, 5)
-      : marginalPricePerMillion(initial)
+      : initialPricePerM
 
   // Flat uniform clearing price across the entire filled supply [0 .. clearingSupplyM]
   // (No exponential warping and no virtual extension beyond clearingSupplyM)
@@ -324,16 +357,19 @@ export function buildCurveSeries(
     {
       supplyM: clearingSupplyM,
       pricePerM: clearingPricePerM,
-      label: addedUserWei > 0n ? 'Local Simulated Clearing' : 'Baseline SSOT Clearing',
+      label: addedUserWei > 0n ? 'Local Simulated Clearing' : 'Uniform Clearing Price',
     },
   ]
 
   const maxSupplyM = Math.max(clearingSupplyM, peakPublicSupplyM, 1) * 1.12
   const maxPricePerM = Math.max(peakPublicPricePerM, clearingPricePerM, 0.001) * 1.18
+  const minBidPricePerM = Math.min(initialPricePerM, clearingPricePerM) * 0.94
+  const maxBidPricePerM = Math.max(peakPublicPricePerM, clearingPricePerM, 0.001) * 1.07
 
   return {
     publicPoints,
     blindPoints,
+    bidSteps,
     clearingSupplyM,
     clearingPricePerM,
     clearingPriceNum,
@@ -342,6 +378,8 @@ export function buildCurveSeries(
     baselineClearingPricePerM,
     maxSupplyM,
     maxPricePerM,
+    minBidPricePerM,
+    maxBidPricePerM,
     peakPublicPricePerM,
     peakPublicSupplyM,
     publicExitSupplyM,

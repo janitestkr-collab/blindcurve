@@ -308,21 +308,29 @@ async function main() {
       'Verified SHA-256 footer'
     )
 
-    // Verify fold visibility at 1440x900
+    // Verify fold visibility at 1440x900 (Hero H1 + Replay CTA + Stepped Curve SVG + Promoted ZK+EVM Verifier)
     const foldCheck = await cdp.eval(`(() => {
       const h1 = document.querySelector('h1')?.getBoundingClientRect();
       const cta = document.querySelector('[data-testid="simulate-attack-btn"]')?.getBoundingClientRect();
       const svg = document.querySelector('svg[role="img"]')?.getBoundingClientRect();
-      const commit = document.querySelector('[data-testid="seal-commit-btn"]')?.getBoundingClientRect();
+      const prove = document.querySelector('[data-testid="v3-prove-btn"]')?.getBoundingClientRect();
+      const tamper = document.querySelector('[data-testid="v3-tamper-btn"]')?.getBoundingClientRect();
       return {
         h1Visible: !!h1 && h1.bottom <= 900,
         ctaVisible: !!cta && cta.bottom <= 900,
-        svgVisible: !!svg && svg.top < 900 && svg.height > 200,
-        commitVisible: !!commit && commit.bottom <= 900
+        svgVisible: !!svg && svg.top < 900 && svg.height > 180,
+        proveVisible: !!prove && prove.bottom <= 900,
+        tamperVisible: !!tamper && tamper.bottom <= 900
       };
     })()`)
-    assert(foldCheck.h1Visible && foldCheck.ctaVisible && foldCheck.svgVisible && foldCheck.commitVisible,
-      `Above-the-fold check failed at 1440x900: ${JSON.stringify(foldCheck)}`)
+    assert(
+      foldCheck.h1Visible &&
+        foldCheck.ctaVisible &&
+        foldCheck.svgVisible &&
+        foldCheck.proveVisible &&
+        foldCheck.tamperVisible,
+      `Above-the-fold check failed at 1440x900: ${JSON.stringify(foldCheck)}`
+    )
 
     summary.screenshots.push(await cdp.screenshot('01-desktop-1440-4stock.png'))
 
@@ -387,7 +395,7 @@ async function main() {
     if (v3Verdict.includes('TS + Browser EVM Verified')) {
       assert(
         tamperStatus === 'dual-rejected' &&
-          tamperChip.includes('1-Bit Tamper Rejected (TS: false, EVM: false)'),
+          tamperChip.includes('TS: false · EVM: false'),
         `Expected clean dual rejection (not error/revert), got status=${tamperStatus}, text=${tamperChip}`
       )
     } else {

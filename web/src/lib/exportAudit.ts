@@ -33,7 +33,7 @@ export function buildAuditMarkdown(
     '',
     `- **Schema version**: \`${proof.version}\``,
     `- **Domain**: BSC Chain ID \`${proof.chainId.toString()}\` (Synthetic offline replay: \`${String(proof.synthetic)}\`)`,
-    `- **Verified SSOT SHA-256**: \`${verifiedSha256}\``,
+    `- **Verified Proof SHA-256**: \`${verifiedSha256}\``,
     `- **Scope**: ${proof.scope}`,
     '',
     '## Clearing Summary',
@@ -134,7 +134,7 @@ export function exportAuditMarkdownGuarded(params: {
   verifiedSha256: string | null
 }): { ok: true; filename: string; content: string } | { ok: false; error: string } {
   if (params.shaStatus !== 'verified' || !params.proof || !params.scenario || !params.verifiedSha256) {
-    return { ok: false, error: 'Export blocked until SSOT SHA-256 and schema verification succeed' }
+    return { ok: false, error: 'Export blocked until Proof SHA-256 and schema verification succeed' }
   }
   const content = buildAuditMarkdown(params.proof, params.scenario, params.verifiedSha256)
   const filename = `blindcurve-audit-${params.scenario.mode.toLowerCase()}.md`
@@ -151,7 +151,7 @@ export function exportProofJsonGuarded(params: {
   rawProofText: string
 }): { ok: true; filename: string; byteLength: number } | { ok: false; error: string } {
   if (params.shaStatus !== 'verified' || !params.proof) {
-    return { ok: false, error: 'Export blocked until SSOT SHA-256 and schema verification succeed' }
+    return { ok: false, error: 'Export blocked until Proof SHA-256 and schema verification succeed' }
   }
   const filename = 'clearing_proof.json'
   const downloaded = triggerFileDownload(filename, params.rawProofText, 'application/json;charset=utf-8')

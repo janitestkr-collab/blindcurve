@@ -14,7 +14,7 @@ import type {
   WorkerRequest,
   WorkerResponse,
 } from '../workers/admission.worker'
-import { AlertIcon, CopyIcon, DownloadIcon, ShieldCheckIcon } from './Icons'
+import { AlertIcon, CheckCircleIcon, CopyIcon, DownloadIcon } from './Icons'
 
 export const WORKER_TIMEOUT_MS = 20_000
 
@@ -78,7 +78,7 @@ export function classifyTamperOutcome(v: VerificationOutcome): {
   if (v.evmStatus === 'unavailable') {
     return {
       kind: 'unexecuted',
-      label: 'TS-Only Tamper Rejected (TS: false, EVM: Unexecuted — CLI Replay)',
+      label: 'TS-Only Tamper Rejected (TS: false, EVM: Unexecuted)',
     }
   }
 
@@ -90,7 +90,7 @@ export function classifyTamperOutcome(v: VerificationOutcome): {
   ) {
     return {
       kind: 'dual-rejected',
-      label: '1-Bit Tamper Rejected (TS: false, EVM: false)',
+      label: 'TS: false · EVM: false',
     }
   }
 
@@ -344,7 +344,6 @@ export function BidVerifier({
       clearPreviousResults()
       return
     }
-    // Immediately clear prior proof/tamper state before starting new request so stale exports are locked.
     setInputError(null)
     setProofState(null)
     setTamperState(null)
@@ -462,64 +461,41 @@ export function BidVerifier({
       <div className="verifier-head">
         <div className="verifier-title-wrap">
           <h2 id="v3-verifier-heading" className="verifier-title">
-            Live v3 BN254 ZK + EVM Admission Verifier
+            Live Browser ZK + EVM Verifier
           </h2>
           <p className="verifier-sub">
-            Isolated 3-wallet synthetic policy, single commitment C, 0.001 BNB lots (rejects over-cap without clipping).
+            BN254 hidden-bid admission · EthereumJS Cancun
           </p>
-        </div>
-
-        {mode === '4STOCK' && (
-          <div className="tier-toggle" role="group" aria-label="4STOCK v3 tier cap policy">
-            <button
-              type="button"
-              className="tier-pill"
-              aria-pressed={effectiveTier === 'standard'}
-              onClick={() => handleSelectTier('standard')}
-              data-testid="v3-tier-standard"
-            >
-              Standard 0.20 BNB
-            </button>
-            <button
-              type="button"
-              className="tier-pill"
-              aria-pressed={effectiveTier === 'restricted'}
-              onClick={() => handleSelectTier('restricted')}
-              data-testid="v3-tier-restricted"
-            >
-              Restricted 0.12 BNB
-            </button>
-          </div>
-        )}
-      </div>
-
-      <div className="verifier-policy-strip" data-testid="v3-policy-strip">
-        <div className="verifier-meta-cell">
-          <span className="verifier-meta-label">Policy digest P</span>
-          <code className="verifier-meta-code" title={bundle.policyHash}>
-            {bundle.policyHash.slice(0, 14)}…{bundle.policyHash.slice(-6)}
-          </code>
-        </div>
-        <div className="verifier-meta-cell">
-          <span className="verifier-meta-label">3-Wallet Root</span>
-          <code className="verifier-meta-code" title={bundle.policy.root}>
-            {bundle.policy.root.slice(0, 14)}…{bundle.policy.root.slice(-6)}
-          </code>
-        </div>
-        <div className="verifier-meta-cell">
-          <span className="verifier-meta-label">Tier Cap / Lot L</span>
-          <code className="verifier-meta-code">
-            {capLabel} BNB / 0.001 BNB
-          </code>
         </div>
       </div>
 
       <form className="verifier-form" onSubmit={handleProveAndVerify} noValidate>
-        <div className="verifier-input-row">
+        <div className="verifier-btn-pair">
+          <button
+            type="submit"
+            className="primary-cta verifier-cta-btn"
+            disabled={disabled || busy !== 'idle'}
+            data-testid="v3-prove-btn"
+          >
+            {busy === 'proving' ? 'Proving…' : 'Generate & Verify Proof'}
+          </button>
+
+          <button
+            type="button"
+            className="outline-cta verifier-cta-btn"
+            onClick={handleFlipBitTamper}
+            disabled={!verified || busy !== 'idle'}
+            data-testid="v3-tamper-btn"
+          >
+            {busy === 'tampering' ? 'Testing…' : 'Flip 1 Bit & Re-Verify'}
+          </button>
+        </div>
+
+        <div className="verifier-compact-bar">
           <label htmlFor="v3-bid-input" className="sr-only">
-            v3 BN254 hidden bid amount in BNB
+            BN254 hidden bid amount in BNB
           </label>
-          <div className="input-box verifier-input-box">
+          <div className="input-box verifier-compact-input">
             <input
               id="v3-bid-input"
               type="text"
@@ -538,48 +514,144 @@ export function BidVerifier({
             </span>
           </div>
 
-          <button
-            type="submit"
-            className="secondary-btn"
-            disabled={disabled || busy !== 'idle'}
-            data-testid="v3-prove-btn"
-          >
-            {busy === 'proving' ? 'Proving & Verifying…' : 'Generate & Verify Proof'}
-          </button>
-
-          <button
-            type="button"
-            className="subtle-action-btn"
-            onClick={handleFlipBitTamper}
-            disabled={!verified || busy !== 'idle'}
-            data-testid="v3-tamper-btn"
-          >
-            {busy === 'tampering' ? 'Testing 1-Bit Flip…' : 'Flip 1 Bit & Re-Verify'}
-          </button>
+          {mode === '4STOCK' ? (
+            <div className="tier-toggle" role="group" aria-label="4STOCK tier cap policy">
+              <button
+                type="button"
+                className="tier-pill"
+                aria-pressed={effectiveTier === 'standard'}
+                onClick={() => handleSelectTier('standard')}
+                data-testid="v3-tier-standard"
+              >
+                0.20 Cap
+              </button>
+              <button
+                type="button"
+                className="tier-pill"
+                aria-pressed={effectiveTier === 'restricted'}
+                onClick={() => handleSelectTier('restricted')}
+                data-testid="v3-tier-restricted"
+              >
+                0.12 Cap
+              </button>
+            </div>
+          ) : (
+            <span className="verifier-cap-tag">Cap {capLabel} BNB</span>
+          )}
         </div>
 
-        <div
-          id="v3-helper-slot"
-          className={`helper-slot ${inputError ? 'helper-slot-error' : ''}`}
-          role={inputError ? 'alert' : 'status'}
-          data-testid="v3-helper-slot"
-        >
-          {inputError
-            ? inputError
-            : 'Generates fresh CSPRNG commitment C and Schnorr OR proof in a Web Worker, then replays public calldata only.'}
-        </div>
+        {inputError && (
+          <div
+            id="v3-helper-slot"
+            className="helper-slot helper-slot-error"
+            role="alert"
+            data-testid="v3-helper-slot"
+          >
+            {inputError}
+          </div>
+        )}
+        {!inputError && (
+          <div
+            id="v3-helper-slot"
+            className="sr-only"
+            role="status"
+            data-testid="v3-helper-slot"
+          >
+            Policy cap {capLabel} BNB in 0.001 BNB lots, rejects over-cap without clipping.
+          </div>
+        )}
       </form>
 
+      {/* 4 Crisp Editorial Readout Rows */}
+      <dl className="verifier-readout-list">
+        <div className="verifier-readout-row">
+          <dt className="verifier-readout-label">Commitment C = aG + rH</dt>
+          <dd className="verifier-readout-val">
+            {proofState ? (
+              <span
+                className={`readout-badge ${
+                  verified ? 'readout-badge-emerald' : 'readout-badge-crimson'
+                }`}
+              >
+                {verified ? 'Valid' : 'Invalid'}
+              </span>
+            ) : (
+              <span className="readout-muted">Ready</span>
+            )}
+          </dd>
+        </div>
+
+        <div className="verifier-readout-row">
+          <dt className="verifier-readout-label">TypeScript Verifier</dt>
+          <dd
+            className={`verifier-readout-val verifier-mono ${
+              proofState
+                ? proofState.verification.tsValid
+                  ? 'val-emerald'
+                  : 'val-crimson'
+                : 'readout-muted'
+            }`}
+          >
+            {proofState ? String(proofState.verification.tsValid) : 'Pending'}
+          </dd>
+        </div>
+
+        <div className="verifier-readout-row">
+          <dt className="verifier-readout-label">EVM Precompile (0x06/0x07)</dt>
+          <dd
+            className={`verifier-readout-val verifier-mono ${
+              proofState
+                ? proofState.verification.evmStatus === 'verified'
+                  ? 'val-emerald'
+                  : proofState.verification.evmStatus === 'error' ||
+                      proofState.verification.evmStatus === 'rejected'
+                    ? 'val-crimson'
+                    : 'readout-muted'
+                : 'readout-muted'
+            }`}
+            data-testid="v3-evm-metric"
+          >
+            {!proofState
+              ? 'Pending'
+              : proofState.verification.evmStatus === 'verified' &&
+                  proofState.verification.evmGas !== null
+                ? `true · ${proofState.verification.evmGas.toLocaleString()} gas`
+                : proofState.verification.evmStatus === 'unavailable'
+                  ? 'Offline CLI replay'
+                  : `false (${proofState.verification.evmError ?? 'rejected'})`}
+          </dd>
+        </div>
+
+        <div className="verifier-readout-row">
+          <dt className="verifier-readout-label">1-Bit Tamper Test</dt>
+          <dd className="verifier-readout-val">
+            {tamperState && tamperVerdict ? (
+              <span
+                className="readout-badge readout-badge-crimson verifier-mono"
+                data-testid="v3-tamper-chip"
+                data-tamper-status={tamperVerdict.kind}
+              >
+                {tamperVerdict.label}
+              </span>
+            ) : (
+              <span className="readout-muted">
+                {verified ? 'Click Flip 1 Bit' : 'Pending'}
+              </span>
+            )}
+          </dd>
+        </div>
+      </dl>
+
       {proofState && (
-        <div className="bid-result-well verifier-result" data-testid="v3-proof-result" role="status">
-          <div className="bid-result-row">
+        <div className="verifier-proof-footer" data-testid="v3-proof-result" role="status">
+          <div className="verifier-proof-meta">
             <span
-              className={`status-chip ${
-                verified ? 'status-chip-verified' : 'status-chip-error'
+              className={`verifier-verdict-inline ${
+                verified ? 'val-emerald' : 'val-crimson'
               }`}
               data-testid="v3-verdict-chip"
             >
-              {verified ? <ShieldCheckIcon /> : <AlertIcon />}
+              {verified ? <CheckCircleIcon /> : <AlertIcon />}
               <span>
                 {!verified
                   ? proofState.verification.evmStatus === 'error'
@@ -591,6 +663,18 @@ export function BidVerifier({
               </span>
             </span>
 
+            {verified && (
+              <code
+                className="verifier-bid-id"
+                data-testid="v3-bid-id"
+                title={proofState.publicDoc.bidId}
+              >
+                Bid ID {proofState.publicDoc.bidId.slice(0, 10)}…{proofState.publicDoc.bidId.slice(-4)}
+              </code>
+            )}
+          </div>
+
+          {verified ? (
             <div className="verifier-result-actions">
               <button
                 type="button"
@@ -616,55 +700,14 @@ export function BidVerifier({
                 data-testid="v3-export-btn"
               >
                 <DownloadIcon />
-                <span>Export Public Proof JSON</span>
+                <span>Export Public JSON</span>
               </button>
-            </div>
-          </div>
-
-          {verified ? (
-            <div className="verifier-metrics-grid">
-              <div className="verifier-metric">
-                <span className="verifier-meta-label">Fresh Bid ID (I)</span>
-                <code className="verifier-meta-code" data-testid="v3-bid-id" title={proofState.publicDoc.bidId}>
-                  {proofState.publicDoc.bidId.slice(0, 18)}…{proofState.publicDoc.bidId.slice(-6)}
-                </code>
-              </div>
-              <div className="verifier-metric">
-                <span className="verifier-meta-label">Public Calldata / Parts</span>
-                <code className="verifier-meta-code">
-                  {proofState.verification.calldataBytes} B ({proofState.partCount} OR parts, {proofState.publicDoc.calldata.slice(0, 10)})
-                </code>
-              </div>
-              <div className="verifier-metric">
-                <span className="verifier-meta-label">Prove / TS Verify</span>
-                <code className="verifier-meta-code">
-                  {proofState.proveMs} ms / {proofState.verification.tsMs} ms
-                </code>
-              </div>
-              <div className="verifier-metric">
-                <span className="verifier-meta-label">Local EVM Staticcall</span>
-                <code className="verifier-meta-code" data-testid="v3-evm-metric">
-                  {proofState.verification.evmStatus === 'verified' && proofState.verification.evmGas !== null
-                    ? `${proofState.verification.evmGas.toLocaleString()} gas (${proofState.verification.evmMs} ms)`
-                    : 'Offline CLI: node core/verification/replayV3.mjs <file>'}
-                </code>
-              </div>
-              <div className="verifier-metric">
-                <span className="verifier-meta-label">Contract Runtime SHA-256</span>
-                <code className="verifier-meta-code" title={proofState.verification.runtimeSha256}>
-                  {proofState.verification.runtimeSha256.slice(0, 18)}…
-                </code>
-              </div>
-              <div className="verifier-metric">
-                <span className="verifier-meta-label">Private Opening Exported</span>
-                <code className="verifier-meta-code">None (0 private fields in JSON)</code>
-              </div>
             </div>
           ) : (
             <p className="verifier-export-note" data-testid="v3-proof-error-detail" role="alert">
               {proofState.verification.evmStatus === 'error'
                 ? `Browser EVM staticcall failed: ${proofState.verification.evmError ?? 'execution error or revert'} (TS valid: ${String(proofState.verification.tsValid)}).`
-                : `Proof replay failed checks (TS valid: ${String(proofState.verification.tsValid)}, EVM status: ${proofState.verification.evmStatus}, ABI/P/I match: ${String(proofState.verification.selectorMatches && proofState.verification.calldataMatchesReencode && proofState.verification.policyMatches && proofState.verification.bidIdMatches)}).`}
+                : `Proof replay failed checks (TS valid: ${String(proofState.verification.tsValid)}, EVM status: ${proofState.verification.evmStatus}).`}
             </p>
           )}
 
@@ -678,7 +721,7 @@ export function BidVerifier({
 
       {tamperState && tamperVerdict && (
         <div
-          className="bid-result-well verifier-tamper-well"
+          className="verifier-tamper-note"
           data-testid="v3-tamper-result"
           data-tamper-status={tamperVerdict.kind}
           role={
@@ -687,21 +730,6 @@ export function BidVerifier({
               : 'alert'
           }
         >
-          <div className="bid-result-row">
-            <span
-              className="status-chip status-chip-error"
-              data-testid="v3-tamper-chip"
-              data-tamper-status={tamperVerdict.kind}
-            >
-              <AlertIcon />
-              <span>{tamperVerdict.label}</span>
-            </span>
-            {tamperState.kind === 'result' && (
-              <code className="verifier-meta-code">
-                {tamperState.flippedField} LSB XOR 1
-              </code>
-            )}
-          </div>
           {tamperState.kind === 'result' ? (
             tamperVerdict.kind === 'evm-error' ? (
               <p className="verifier-export-note" data-testid="v3-tamper-error-detail">
@@ -711,19 +739,14 @@ export function BidVerifier({
             ) : (
               <div className="verifier-tamper-diff">
                 <span>
-                  Original z0 tail: <code>…{tamperState.originalZ0.slice(-12)}</code>
+                  {tamperState.flippedField}: <code>…{tamperState.originalZ0.slice(-8)}</code> to{' '}
+                  <code>…{tamperState.tamperedZ0.slice(-8)}</code>
                 </span>
-                <span>
-                  Flipped z0 tail: <code>…{tamperState.tamperedZ0.slice(-12)}</code>
-                </span>
-                <span>
-                  Replayed:{' '}
-                  <code>
-                    {tamperVerdict.kind === 'dual-rejected' && tamperState.verification.evmGas !== null
-                      ? `${tamperState.verification.evmGas.toLocaleString()} gas (${tamperState.verification.evmMs} ms)`
-                      : `${tamperState.verification.tsMs} ms (TS)`}
-                  </code>
-                </span>
+                <code>
+                  {tamperVerdict.kind === 'dual-rejected' && tamperState.verification.evmGas !== null
+                    ? `${tamperState.verification.evmGas.toLocaleString()} gas`
+                    : `${tamperState.verification.tsMs} ms TS`}
+                </code>
               </div>
             )
           ) : (

@@ -1,45 +1,40 @@
 # BlindCurve — Design System & Architecture Contract
 
-## 1. Visual Philosophy & Aesthetic Anchor
-- **Design lineage**: Apple Pro (precision daylight canvas, quiet glass hierarchy) × Stripe (tabular financial clarity, whisper hairlines) × Robinhood Legend (immediate curve legibility and interactive market feedback).
-- **Theme mode**: Daylight clinical precision (`#F5F5F7` canvas, elevated `#FCFCFD` surfaces, `#1D1D1F` primary ink, `#58585E` secondary ink).
-- **Color silence**: Monochrome daylight architecture with **one** primary action hue (Action Blue `#0071E3`) and two semantic data hues reserved strictly for curve/audit comparison:
-  - **Crimson** (`#D92D20`) — Public Mempool Sniper Attack ordering MEV & retail price premium.
-  - **Emerald** (`#0F8A4B`) — BlindCurve Uniform Sealed Clearing, 0.00 BNB ordering MEV, and 100.000% reserve conservation.
-  - **Amber** (`#B45309`) — Launchpad Operator trust boundary & cap-breach warning state.
-- **Zero AI Slop guarantees**:
+## 1. Visual Philosophy & Identity
+- **Theme mode**: Warm alabaster ivory editorial workbench (`#FAF8F3` canvas, pure white `#FFFFFF` sheets, `1px` warm stone `#E6E0D4` hairlines, deep warm charcoal `#181613` primary ink, muted taupe `#625B50` secondary ink).
+- **Color silence**: Warm monochrome paper hierarchy with **one** brand accent hue (amber-gold `#B45309`, dark charcoal `#181613` secondary topbar action) and two restrained semantic hues reserved strictly for cryptographic & market verification:
+  - **Muted Crimson** (`#B91C1C`) — Public mempool sniper premium wedge & 1-bit proof tamper rejection.
+  - **Restrained Emerald** (`#15803D`) — Verified BN254 / EVM `true`, `Valid` commitment status, and 100.000% reserve conservation.
+- **Brand mark**: Geometric dual-arc / sealed-curve monogram inside a `#181613` charcoal square with amber-gold stroke (no shield iconography, no blue accents).
+- **UI craft guarantees**:
   - Every color, spacing step, radius, and font family is tokenized in `:root` (no literal colors or raw padding/margin/gap values outside `:root`).
-  - No em-dashes, no buzzwords, no tracked uppercase eyebrows, no card-inside-card nesting, no middle-dot meta chains, no arrows glued to button text, no decorative status dots.
-  - Every animation uses `transform` / `opacity` / SVG stroke transitions only, paired with `@media (prefers-reduced-motion: reduce)` fallbacks.
+  - No em-dashes, no buzzwords, no tracked uppercase eyebrows, no card-inside-card nesting, no decorative status dots.
+  - Every animation uses `transform` / `opacity` only, paired with `@media (prefers-reduced-motion: reduce)` fallbacks.
 
 ## 2. Typography & Hierarchy
-- **Display**: `Plus Jakarta Sans` (tight negative tracking `-0.025em`, `text-wrap: balance`, `overflow-wrap: break-word; min-width: 0`).
-- **Body & UI labels**: `DM Sans` (15–16px base, sentence case, untracked).
-- **Financial numerals & cryptographic hashes**: `JetBrains Mono` / `font-variant-numeric: tabular-nums` restricted strictly to prices, BNB amounts, calldata, digests, and commitment hashes (never generic UI labels).
+- **Hero Display (`h1`)**: Refined editorial serif (`'Newsreader', Georgia, 'Times New Roman', serif` with instant zero-blocking Georgia rendering, `text-wrap: balance`, `overflow-wrap: break-word; min-width: 0`).
+- **Card Titles & Body UI**: Clean humanist sans (`'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif`).
+- **Financial Numerals, Gas & Cryptographic Digests**: Tabular monospace (`'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace` + `font-variant-numeric: tabular-nums`) restricted strictly to KPIs, gas readouts, prices, calldata, and hashes.
 
-## 3. Spatial Architecture (1:1 Stage 2.5 Mockup Alignment)
-1. **Top Navigation Bar (`height: 64px`, sticky)**:
-   - Left: Custom SVG BlindCurve shield-curve mark + `BlindCurve` wordmark.
-   - Center: 3-way segmented pill switcher (`4STOCK Sealed Launch` | `Meme Batch Curve` | `OpenFour 6-Module`).
-   - Right: Quiet `Audit Proof` trigger button + single primary Action Blue CTA (`Simulate Sniper Attack` with separate chevron icon).
-2. **Hero Asymmetric Split (70% / 30%, max-width `1320px` centered)**:
-   - **Left 70% Column**:
-     - Interactive SVG Bonding Curve card (`Bonding Curve Performance`) with crimson dashed Public Mempool Sniper Attack trajectory vs smooth emerald solid BlindCurve Uniform Clearing curve, animated attack replay, and `Shuffle Order` (3-permutation, 0 wei invariance check).
-     - Interactive OpenFour 6-Module Pipeline Strip (`Token` → `Vault` → `Curve (SealedCurve)` → `Trade` → `Migration` → `CustomData`). Selecting Tab 3 (`OpenFour 6-Module`) or clicking any module expands the inline `BlindCurveHook.sol` ABI & routing digest inspector without nesting cards.
-     - 3-Column Visibility Boundary Bar (`Private: Bid Size & Wallet`, `Publicly Verifiable: Total Supply & Clearing Price`, `Selective View-Key: Cap Compliance`).
-   - **Right 30% Floating Inspector**:
-     - Live SSOT-derived metrics (`Clearing Price`, `Sniper MEV Extracted`, `Sealed Bids`, `Cap Compliance`).
-     - Interactive `Submit Sealed Bid` panel (BNB input, quick `Test Cap Breach` helper, live browser Solidity-compatible Keccak-256 commitment hash, cap compliance verification, real BigInt constant-product clearing delta, and `Reset`).
-     - Collapsed `<details>` disclosure (`Threat Model & Simulated Scope`) honestly stating offline synthetic BSC Chain ID 56 fixtures and uncompiled reference Solidity.
-3. **Audit Proof Native `<dialog>` (1:1 `stage25-blindcurve-s2-audit.jpg`)**:
-   - Native modal `<dialog closedby="any">` opened via `showModal()` with scroll-chaining prevention (`overscroll-behavior: contain` on `dialog:modal` and `overflow: hidden; overscroll-behavior: contain` on `dialog::backdrop`) and light-dismiss fallback for browsers lacking `closedBy`.
-   - 4 verification status pills gated strictly on `shaStatus === 'verified'` and zero-throw schema validation.
-   - 4-row Actor Visibility Matrix + interactive **Compliance View-Key selective decrypt toggle** revealing/masking synthetic audited wallet cap compliance records.
-   - Public Mempool vs BlindCurve Replay Apple-Health horizontal bars (`scaleX` animated).
-   - Footer scope disclosure + `Export Audit MD` and `Export Proof JSON` buttons strictly disabled until `shaStatus === 'verified'`.
+## 3. Spatial Architecture (Above-the-Fold 1440×900 Workbench)
+1. **Editorial Top Bar (`height: 64px`, sticky, `1px` warm hairline)**:
+   - Left: Charcoal-square dual-arc monogram + `BlindCurve` wordmark.
+   - Center: 3 underline tabs (`4STOCK Launch` | `Meme Batch` | `OpenFour 6-Module`) with `2px` amber-gold active underline.
+   - Right: Quiet `Audit Proof` trigger + dark charcoal `Replay Sniper` button.
+2. **Compact Editorial Hero & 4 Horizontal KPIs**:
+   - `h1`: `"Sealed-Bid Clearing, Zero Ordering MEV"`
+   - 4 quiet horizontal tabular KPI figures separated by vertical hairlines (`0.00 BNB` Within-batch MEV, `+0.356 BNB` / `+1.420 BNB` Public sniper extracted, `0.31153 BNB` / `0.04716 BNB` Uniform clearing / 1M, `51 / 51` Sealed bids verified).
+3. **Balanced 2-Column Main Workbench (`58% / 42%`, immediately visible above the fold at `1440×900`)**:
+   - **Left (`58%`) — `BondingCurveChart`**: Exact stepped public bonding curve (3-bot jump + 48 ascending retail bids computed directly from `clearingProof.json` constant-product math) with softly shaded crimson retail sniper premium wedge (`+4.51%` 4STOCK / `+8.13%` Meme) vs. crisp amber-gold dashed uniform clearing line & cumulative sealed demand curve + interactive `Shuffle 3 Permutations (0.00% drift)` check.
+   - **Right (`42%`) — `BidVerifier` (Promoted Above the Fold)**: Live browser Web Worker BN254 hidden-bid prover & EthereumJS Cancun EVM (`0x06`/`0x07`) verifier with amber-gold `Generate & Verify Proof` CTA, crisp outline `Flip 1 Bit & Re-Verify` button, compact bid amount / tier-cap control, 4 horizontal verification readout rows (`Commitment C = aG + rH`, `TypeScript Verifier`, `EVM Precompile (0x06/0x07)`, `1-Bit Tamper Test`), and public-only JSON export.
+4. **Below-the-Fold OpenFour Adapter, Visibility Bar & Launch Inspector (`58% / 42%`)**:
+   - **Left**: Interactive OpenFour 6-module pipeline (`Token`, `Vault`, `Curve (SealedCurve)`, `Trade`, `Migration`, `CustomData`) with `BlindCurveHook.sol` ABI inspector, `BlindCurveTotalV3.sol` public aggregate total receipt verification, and 3-column confidentiality boundary bar.
+   - **Right**: `LaunchInspector` local 52nd-wallet sealed bid simulator with cap-breach test, exact Hamilton allocation preview, and collapsed `Threat Model & Simulated Scope` disclosure.
+5. **Audit Proof Native `<dialog>`**:
+   - Native modal `<dialog closedby="any">` opened via `showModal()` with scroll-chaining prevention and light-dismiss fallback.
+   - Verification pills gated strictly on `shaStatus === 'verified'`, separated v1/v2/v3 evidence table, 4-row actor visibility matrix, synthetic sample preview toggle, horizontal comparison bars, and guarded Markdown/JSON downloads.
 
 ## 4. Verification & Audit Hygiene Contract
-- **SSOT Integrity**: Verbatim copy of `core/exports/clearing_proof.json` verified at runtime against expected SHA-256 `6d66f3c4d87df633623244621c8ef38547f45e992372060fb19d7a1f612841b9` using a monotonic async sequence guard (zero stale overwrite race).
-- **Zero-Throw Schema Validation**: Strict runtime parser rejecting malformed JSON, missing fields, non-BigInt numeric strings, or invalid hex without unsafe `String()` coercion.
-- **Honest Clipboard & Downloads**: Real Blob downloads for `.md` and `.json` exports; clipboard copy only confirms success when `navigator.clipboard.writeText` or `execCommand('copy')` actually resolves true.
+- **Proof Bundle Integrity**: Verbatim copy of `core/exports/clearing_proof.json` verified at runtime against SHA-256 `6d66f3c4d87df633623244621c8ef38547f45e992372060fb19d7a1f612841b9` using a monotonic async sequence guard (zero stale overwrite race).
+- **Zero-Throw Schema Validation**: Strict runtime parser rejecting malformed JSON, missing fields, non-BigInt numeric strings, or invalid hex without unsafe coercion.
 - **Portable Asset Paths**: `base: "./"` in `vite.config.ts`.

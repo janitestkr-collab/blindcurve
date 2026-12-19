@@ -117,8 +117,8 @@ export function LaunchInspector({
             {clearingPriceLabel} BNB
             <span className="metric-sub">
               {activeSimulation
-                ? `Local Simulated Bid (Baseline SSOT: ${baselinePriceLabel})`
-                : 'Baseline SSOT per 1M tokens'}
+                ? `Local Simulated Bid (Uniform Clearing: ${baselinePriceLabel})`
+                : 'Uniform clearing per 1M tokens'}
             </span>
           </dd>
         </div>
@@ -232,7 +232,7 @@ export function LaunchInspector({
 
         <button
           type="submit"
-          className="primary-cta primary-cta-full"
+          className="secondary-btn primary-cta-full"
           disabled={!shaVerified}
           data-testid="seal-commit-btn"
         >
